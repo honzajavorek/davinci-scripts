@@ -76,21 +76,30 @@ def test_synth_ground_truth_4_4():
     assert np.allclose(np.diff(song.beats), 0.5)
     assert len(song.signal) >= song.beats[-1] * song.sr
 
+
 def test_synth_pickup_and_odd_bar():
     song = synth_song(bpm=120, beats_per_bar=4, bars=8, pickup_beats=1, odd_bars={4: 2})
-    assert song.beats[0] < song.downbeats[0]          # pickup beat before bar 1
+    assert song.beats[0] < song.downbeats[0]  # pickup beat before bar 1
     bar_beats = np.diff(np.searchsorted(song.beats, song.downbeats))
     assert bar_beats[4] == 2
+
 
 def test_synth_sections():
     song = synth_song(bars=32, section_bars=8)
     assert np.allclose(song.section_starts, song.downbeats[[0, 8, 16, 24]])
 
+
 # tests/test_audio.py
-def test_load_audio_roundtrip_wav(tmp_path): ...   # write_wav then load_audio: same length ±1 %, float32, mono, peak > 0.1
-def test_load_audio_from_video_container(tmp_path): ...  # ffmpeg-encode the wav to .mp4 (AAC) with a black video stream; load_audio works
-def test_load_audio_missing_file_raises(tmp_path): ...   # AudioError
-def test_load_audio_without_audio_stream_raises(tmp_path): ...  # ffmpeg-make a video-only .mp4; AudioError mentions "no audio"
+def test_load_audio_roundtrip_wav(
+    tmp_path,
+): ...  # write_wav then load_audio: same length ±1 %, float32, mono, peak > 0.1
+def test_load_audio_from_video_container(
+    tmp_path,
+): ...  # ffmpeg-encode the wav to .mp4 (AAC) with a black video stream; load_audio works
+def test_load_audio_missing_file_raises(tmp_path): ...  # AudioError
+def test_load_audio_without_audio_stream_raises(
+    tmp_path,
+): ...  # ffmpeg-make a video-only .mp4; AudioError mentions "no audio"
 ```
 
 - [ ] **Step 3: Run them.** `uv run pytest tests/test_synth.py tests/test_audio.py -v`. Expected: FAIL (import errors).
@@ -134,7 +143,10 @@ Use `ffprobe` (same folder as ffmpeg) to check that the file has an audio stream
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def f_measure(est, ref, tol=0.07) -> float: ...   # helper in test file, standard beat F-measure
+def f_measure(
+    est, ref, tol=0.07
+) -> float: ...  # helper in test file, standard beat F-measure
+
 
 def test_detect_4_4(detector):
     song = synth_song(bpm=120, beats_per_bar=4, bars=24)
@@ -142,15 +154,20 @@ def test_detect_4_4(detector):
     assert f_measure(d.beats, song.beats) >= 0.9
     assert f_measure(d.downbeats, song.downbeats) >= 0.9
 
+
 def test_detect_3_4(detector):
     song = synth_song(bpm=100, beats_per_bar=3, bars=24)
     d = detector(song.signal, song.sr)
     assert f_measure(d.downbeats, song.downbeats) >= 0.9
 
+
 def test_activation_shape(detector):
     song = synth_song(bars=8)
     d = detector(song.signal, song.sr)
-    assert abs(len(d.downbeat_activation) / d.frame_rate - len(song.signal) / song.sr) < 0.1
+    assert (
+        abs(len(d.downbeat_activation) / d.frame_rate - len(song.signal) / song.sr)
+        < 0.1
+    )
 ```
 
 - [ ] **Step 2: Run them.** `uv run pytest tests/test_detect.py -v`. Expected: FAIL (no module).
@@ -193,12 +210,12 @@ Any leading partial bar (a pickup) is not a bar. Its beats come before `starts[0
 - [ ] **Step 1: Write the failing tests.** Inputs are built by hand from `synth_song(...)`'s ground truth, with activation as an array of 0.9 at downbeat frames and 0 elsewhere.
 
 ```python
-def test_steady_song_all_confident(): ...   # 4/4, 32 bars → meter 4, all confident, skipped == [], confidence == 1.0
-def test_3_4_meter(): ...                    # meter 3, all confident
+def test_steady_song_all_confident(): ...  # 4/4, 32 bars → meter 4, all confident, skipped == [], confidence == 1.0
+def test_3_4_meter(): ...  # meter 3, all confident
 def test_odd_bar_skipped_only_locally(): ...  # odd_bars={12: 2} → exactly bar 12 unconfident; skipped == [(starts[12], starts[13])]
-def test_pickup_not_a_bar(): ...             # pickup_beats=1 → starts[0] == first true downbeat, all confident
-def test_weak_activation_skipped(): ...      # activation 0.2 at bars 5–6 → those two unconfident, one merged span
-def test_no_downbeats(): ...                 # empty downbeats → starts empty, meter None, confidence 0.0
+def test_pickup_not_a_bar(): ...  # pickup_beats=1 → starts[0] == first true downbeat, all confident
+def test_weak_activation_skipped(): ...  # activation 0.2 at bars 5–6 → those two unconfident, one merged span
+def test_no_downbeats(): ...  # empty downbeats → starts empty, meter None, confidence 0.0
 ```
 
 - [ ] **Step 2: Run them.** `uv run pytest tests/test_bars.py -v`. Expected: FAIL.
@@ -242,22 +259,28 @@ Tune the threshold on the tests below. The `no structure` test is the anti-goal 
 ```python
 def test_8_bar_sections():
     song = synth_song(bars=48, section_bars=8, pickup_beats=0)
-    p = phrases_for(song)                # helper: ground-truth Bars + bar_features + find_phrases
+    p = phrases_for(song)  # helper: ground-truth Bars + bar_features + find_phrases
     assert np.allclose(p.phrases, song.downbeats[[0, 8, 16, 24, 32, 40]], atol=0.01)
-    assert np.allclose(p.half_phrases, song.downbeats[[4, 12, 20, 28, 36, 44]], atol=0.01)
+    assert np.allclose(
+        p.half_phrases, song.downbeats[[4, 12, 20, 28, 36, 44]], atol=0.01
+    )
+
 
 def test_4_bar_sections_give_half_phrases_only():
     song = synth_song(bars=32, section_bars=4)
     p = phrases_for(song)
     assert len(p.phrases) == 0 and len(p.half_phrases) == 8
 
+
 def test_no_structure_no_phrases():
     p = phrases_for(synth_song(bars=48, section_bars=None))
     assert len(p.phrases) == 0 and len(p.half_phrases) == 0 and p.skipped
 
+
 def test_sections_offset_by_pickup_bars():
     # sections start at bar 2 (two intro bars before the first section)
-    ...                                    # phrases on downbeats[2], [10], …
+    ...  # phrases on downbeats[2], [10], …
+
 
 def test_no_phrases_when_too_few_bars():
     p = phrases_for(synth_song(bars=6, section_bars=4))
@@ -296,11 +319,19 @@ If `synth_song` can't express "two intro bars before the first section", add an 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_build_analysis_shape(): ...           # hand-made Detection/Bars/Phrases → exact dict, levels order, JSON-serialisable
-def test_analyze_noise_gives_no_bars(detector, tmp_path): ...  # synth_noise(20) → bar/half-phrase/phrase times empty, no exception
-def test_cli_prints_json(tmp_path, monkeypatch): ...   # CliRunner on a synth wav; output parses; 4 levels
-def test_cli_cache_hit(tmp_path, monkeypatch): ...      # second run doesn't call the detector (monkeypatch Detector to count)
-def test_cli_audio_error_exit_2(tmp_path): ...          # missing file → exit 2, message on stderr
+def test_build_analysis_shape(): ...  # hand-made Detection/Bars/Phrases → exact dict, levels order, JSON-serialisable
+def test_analyze_noise_gives_no_bars(
+    detector, tmp_path
+): ...  # synth_noise(20) → bar/half-phrase/phrase times empty, no exception
+def test_cli_prints_json(
+    tmp_path, monkeypatch
+): ...  # CliRunner on a synth wav; output parses; 4 levels
+def test_cli_cache_hit(
+    tmp_path, monkeypatch
+): ...  # second run doesn't call the detector (monkeypatch Detector to count)
+def test_cli_audio_error_exit_2(
+    tmp_path,
+): ...  # missing file → exit 2, message on stderr
 ```
 
 - [ ] **Step 2: Run them.** `uv run pytest tests/test_analysis.py tests/test_cli.py -v`. Expected: FAIL.
@@ -352,16 +383,16 @@ def test_cli_audio_error_exit_2(tmp_path): ...          # missing file → exit 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_plan_markers_priority(): ...                       # same time on beat/bar/phrase → one Red "Phrase 1"
-def test_plan_markers_frame_rounding_and_bounds(): ...      # 23.976 and 25 fps exact frames; t beyond clip dropped; parse_fps("abc") raises
+def test_plan_markers_priority(): ...  # same time on beat/bar/phrase → one Red "Phrase 1"
+def test_plan_markers_frame_rounding_and_bounds(): ...  # 23.976 and 25 fps exact frames; t beyond clip dropped; parse_fps("abc") raises
 def test_bar_numbering_counts_confident_bars(): ...
-def test_pick_clips_by_page(): ...                          # edit+timeline sel → timeline; media page → pool; edit, empty timeline sel → pool
-def test_apply_replaces_only_own_markers(): ...             # existing own + foreign markers; rerun → own replaced, foreign kept; removed count
-def test_apply_keeps_foreign_marker_on_same_frame(): ...    # foreign at frame 50, planned beat at 50 → foreign intact, skipped_foreign == 1
-def test_run_skips_clip_without_file_path(): ...            # File Path "" → logged, analyse not called
-def test_run_continues_after_failing_clip(): ...            # first clip AnalysisFailed → logged, second clip gets markers
+def test_pick_clips_by_page(): ...  # edit+timeline sel → timeline; media page → pool; edit, empty timeline sel → pool
+def test_apply_replaces_only_own_markers(): ...  # existing own + foreign markers; rerun → own replaced, foreign kept; removed count
+def test_apply_keeps_foreign_marker_on_same_frame(): ...  # foreign at frame 50, planned beat at 50 → foreign intact, skipped_foreign == 1
+def test_run_skips_clip_without_file_path(): ...  # File Path "" → logged, analyse not called
+def test_run_continues_after_failing_clip(): ...  # first clip AnalysisFailed → logged, second clip gets markers
 def test_run_nothing_selected(): ...
-def test_resolve_package_is_stdlib_only(): ...              # subprocess: python -I -c "import sys; sys.path.insert(0, 'src'); import davinci_scripts.resolve.run; assert not {'numpy','torch','click'} & set(sys.modules)"
+def test_resolve_package_is_stdlib_only(): ...  # subprocess: python -I -c "import sys; sys.path.insert(0, 'src'); import davinci_scripts.resolve.run; assert not {'numpy','torch','click'} & set(sys.modules)"
 ```
 
 `analyse` is monkeypatched in the `run` tests.
@@ -398,10 +429,14 @@ def test_resolve_package_is_stdlib_only(): ...              # subprocess: python
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_install_creates_link(tmp_path): ...          # link exists, resolves to repo/resolve/Utility
+def test_install_creates_link(
+    tmp_path,
+): ...  # link exists, resolves to repo/resolve/Utility
 def test_install_is_idempotent(tmp_path): ...
 def test_install_refuses_foreign_file(tmp_path): ...  # FileExistsError
-def test_menu_script_runs_main(tmp_path, monkeypatch): ...  # exec the script file with a FakeResolve global and monkeypatched analyse → markers added
+def test_menu_script_runs_main(
+    tmp_path, monkeypatch
+): ...  # exec the script file with a FakeResolve global and monkeypatched analyse → markers added
 ```
 
 - [ ] **Step 2: Run them.** `uv run pytest tests/test_install.py -v`. Expected: FAIL.

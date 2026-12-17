@@ -1,0 +1,25 @@
+[project]
+name = "davinci-scripts"
+version = "0.1.0"
+description = "Scripts for DaVinci Resolve"
+requires-python = ">=3.13"
+dependencies = ["beat-this>=1.1", "numpy", "click"]
+
+[project.scripts]
+davinci-scripts = "davinci_scripts.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.ruff.lint]
+extend-select = ["C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 6
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
