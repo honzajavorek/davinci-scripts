@@ -116,18 +116,29 @@ def _render_bar(
     section_bars: int | None,
     bars: int,
     drums: _Drums,
+    intro_bars: int = 0,
 ) -> None:
+    bar_t = start * beat
+    if bar < intro_bars:  # intro: drums only
+        _render_drums(signal, sr, beat, start, n, drums)
+        return
+    bar -= intro_bars
     section = bar // section_bars if section_bars else 0
     bright = section % 2 == 1
     progression = PROGRESSIONS[section % len(PROGRESSIONS)]
     root = progression[(bar % (section_bars or bars)) % len(progression)]
-    bar_t = start * beat
     _add(signal, bar_t, 0.5 * _chord(root, n * beat, sr, bright), sr)
     _add(signal, bar_t, 0.8 * _bass(root, n * beat, sr), sr)
     if section_bars and bar % section_bars == 0:
         _add(signal, bar_t, 0.5 * drums.crash, sr)
     if bright:
         _add(signal, bar_t, 0.3 * _lead(root, n * beat, sr), sr)
+    _render_drums(signal, sr, beat, start, n, drums)
+
+
+def _render_drums(
+    signal: np.ndarray, sr: int, beat: float, start: int, n: int, drums: _Drums
+) -> None:
     for k in range(n):
         t = (start + k) * beat
         strong = k == 0 or (k == 2 and n == 4)
@@ -144,6 +155,7 @@ def synth_song(
     section_bars: int | None = None,
     pickup_beats: int = 0,
     odd_bars: dict[int, int] | None = None,
+    intro_bars: int = 0,
     seed: int = 0,
 ) -> SynthSong:
     """Render a drum, bass and chord song and return it with its ground truth"""
@@ -156,14 +168,18 @@ def synth_song(
     beats = np.arange(total_beats) * beat
     bar_starts = pickup_beats + np.concatenate([[0], np.cumsum(layout)[:-1]])
     downbeats = bar_starts * beat
-    sections = np.arange(0, bars, section_bars) if section_bars else np.array([], int)
+    sections = (
+        np.arange(intro_bars, bars, section_bars) if section_bars else np.array([], int)
+    )
     section_starts = downbeats[sections]
 
     drums = _Drums(_kick(sr), _snare(sr, rng), _hat(sr, rng), _crash(sr, rng))
     for i in range(pickup_beats):  # pickup: a snare roll
         _add(signal, beats[i], 0.6 * drums.snare, sr)
     for bar, (start, n) in enumerate(zip(bar_starts, layout, strict=True)):
-        _render_bar(signal, sr, beat, start, n, bar, section_bars, bars, drums)
+        _render_bar(
+            signal, sr, beat, start, n, bar, section_bars, bars, drums, intro_bars
+        )
 
     peak = np.abs(signal).max()
     signal = (0.9 * signal / peak).astype(np.float32)
