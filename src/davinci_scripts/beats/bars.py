@@ -9,6 +9,7 @@ Span = tuple[float, float]
 
 LENGTH_TOLERANCE = 0.10
 NEIGHBOURS = 8
+MIN_METER = 2  # a bar has at least two beats; fewer means no real bars
 MIN_ACTIVATION = 0.5
 ACTIVATION_WINDOW = 2  # frames either side of the bar start
 
@@ -96,6 +97,7 @@ def confident_bars(
     meter = Counter(counts.tolist()).most_common(1)[0][0]
     confident = (
         (counts == meter)
+        & (meter >= MIN_METER)
         & _length_ok(ends - starts)
         & _activation_ok(starts, downbeat_activation, frame_rate)
     )
