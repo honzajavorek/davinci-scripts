@@ -71,7 +71,7 @@ One JSON object:
 
 - `duration` in seconds;
 - `meter`: the most common beats per bar;
-- `levels`: a list of `{ "level": "beat" | "bar" | "half-phrase" | "phrase", "times": [...], "skipped": [{ "start": s, "end": s }, ...] }`. `times` are in seconds from the start of the file and contain only confident markers; `skipped` lists the stretches left out for lack of confidence, so the Resolve script can report them. Per-marker confidence may be added if useful (builder's call).
+- `levels`: a list of `{ "level": "beat" | "bar" | "half-phrase" | "phrase", "times": [...], "skipped": [{ "start": s, "end": s }, ...], "confidence": number }`, where `confidence` (0–1) is the level's overall score across the track. `times` are in seconds from the start of the file and contain only confident markers; `skipped` lists the stretches left out for lack of confidence, so the Resolve script can report them. Per-marker confidence may be added if useful (builder's call).
 
 Decoding goes through `ffmpeg` to a mono WAV at the rate the model wants, so any container Resolve accepts works. Results are cached under `~/Library/Caches/davinci-scripts/`, keyed by the file's path, size and modification time, so re-running is instant.
 
