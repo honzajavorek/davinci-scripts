@@ -2,6 +2,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from analysis_builders import analysis, level
 from fake_resolve import (
     FakeMediaPool,
     FakeMediaPoolItem,
@@ -24,17 +25,17 @@ REPO = Path("/repo")
 NO_SELECTION = "Select clips in the Media Pool or on the timeline first."
 
 
-def level(name, times, confidence=1.0, skipped=()):
-    return {
-        "level": name,
-        "times": list(times),
-        "skipped": [{"start": start, "end": end} for start, end in skipped],
-        "confidence": confidence,
-    }
+class RefusingItem(FakeMediaPoolItem):
+    """A clip on which Resolve refuses to add a marker at the given frames"""
 
+    def __init__(self, name, refused, **kwargs):
+        super().__init__(name, **kwargs)
+        self.refused = set(refused)
 
-def analysis(*levels):
-    return {"version": 1, "duration": 100.0, "meter": 4, "levels": list(levels)}
+    def AddMarker(self, frame, *args):
+        if frame in self.refused:
+            return False
+        return super().AddMarker(frame, *args)
 
 
 def beat_marker(frame):
@@ -93,6 +94,15 @@ def test_apply_replaces_only_own_markers():
     assert item.markers == {20: foreign}
 
 
+def test_apply_rewrites_own_marker_on_same_frame():
+    item = FakeMediaPoolItem("clip", markers={7: stored(beat_marker(7))})
+
+    report = apply_markers(item, [beat_marker(7)])
+
+    assert report == ApplyReport(added={"beat": 1}, skipped_foreign=0, removed=1)
+    assert item.markers == {7: stored(beat_marker(7))}
+
+
 def test_apply_keeps_foreign_marker_on_same_frame():
     foreign = foreign_marker()
     item = FakeMediaPoolItem("clip", markers={50: foreign})
@@ -124,8 +134,6 @@ def test_run_continues_after_failing_clip(monkeypatch):
     second_analysis = analysis(
         level("beat", [1.0, 2.0]),
         level("bar", [1.0], 0.5, skipped=[(5.0, 9.5)]),
-        level("half-phrase", []),
-        level("phrase", []),
     )
 
     def fake_analyse(path, repo):
@@ -146,6 +154,96 @@ def test_run_continues_after_failing_clip(monkeypatch):
         25: {**stored(bar_marker(25)), "note": "bar, confidence 0.50"},
         50: stored(beat_marker(50)),
     }
+
+
+def test_run_continues_after_missing_analyser(monkeypatch):
+    first = FakeMediaPoolItem("First", file_path="/media/first.wav")
+    second = FakeMediaPoolItem("Second", file_path="/media/second.wav")
+
+    def fake_analyse(path, repo):
+        if path.endswith("first.wav"):
+            raise FileNotFoundError("No such file or directory: '/opt/homebrew/bin/uv'")
+        return analysis(level("beat", [1.0]))
+
+    monkeypatch.setattr(run, "analyse", fake_analyse)
+    logs = []
+
+    main(make_resolve(pool_clips=[first, second]), REPO, log=logs.append)
+
+    assert logs == [
+        "First: failed: No such file or directory: '/opt/homebrew/bin/uv'",
+        "Second: beat 1; meter 4; skipped none; 0 foreign markers skipped",
+    ]
+    assert second.markers == {25: stored(beat_marker(25))}
+
+
+def test_run_logs_refused_marker_and_continues(monkeypatch):
+    first = RefusingItem("First", refused={25}, file_path="/media/first.wav")
+    second = FakeMediaPoolItem("Second", file_path="/media/second.wav")
+    monkeypatch.setattr(
+        run, "analyse", lambda path, repo: analysis(level("beat", [1.0]))
+    )
+    logs = []
+
+    main(make_resolve(pool_clips=[first, second]), REPO, log=logs.append)
+
+    assert logs == [
+        "First: failed: Resolve refused a marker at frame 25",
+        "Second: beat 1; meter 4; skipped none; 0 foreign markers skipped",
+    ]
+    assert second.markers == {25: stored(beat_marker(25))}
+
+
+def test_run_summary_counts_foreign_marker(monkeypatch):
+    foreign = foreign_marker()
+    clip = FakeMediaPoolItem("Clip", markers={25: foreign})
+    monkeypatch.setattr(
+        run, "analyse", lambda path, repo: analysis(level("beat", [1.0, 2.0]))
+    )
+    logs = []
+
+    main(make_resolve(pool_clips=[clip]), REPO, log=logs.append)
+
+    assert logs == ["Clip: beat 1; meter 4; skipped none; 1 foreign marker skipped"]
+    assert clip.markers == {25: foreign, 50: stored(beat_marker(50))}
+
+
+def test_run_marks_timeline_selection_not_pool(monkeypatch):
+    timeline_clip = FakeMediaPoolItem("Timeline", file_path="/media/t.wav")
+    pool_clip = FakeMediaPoolItem("Pool", file_path="/media/p.wav")
+    monkeypatch.setattr(
+        run, "analyse", lambda path, repo: analysis(level("beat", [1.0]))
+    )
+    logs = []
+
+    main(
+        make_resolve("edit", timeline_clips=[timeline_clip], pool_clips=[pool_clip]),
+        REPO,
+        log=logs.append,
+    )
+
+    assert logs == [
+        "Timeline: beat 1; meter 4; skipped none; 0 foreign markers skipped"
+    ]
+    assert timeline_clip.markers == {25: stored(beat_marker(25))}
+    assert pool_clip.markers == {}
+
+
+def test_run_falls_back_to_pool_without_timeline(monkeypatch):
+    pool_clip = FakeMediaPoolItem("Pool", file_path="/media/p.wav")
+    monkeypatch.setattr(
+        run, "analyse", lambda path, repo: analysis(level("beat", [1.0]))
+    )
+    logs = []
+
+    main(
+        make_resolve("edit", timeline_clips=None, pool_clips=[pool_clip]),
+        REPO,
+        log=logs.append,
+    )
+
+    assert logs == ["Pool: beat 1; meter 4; skipped none; 0 foreign markers skipped"]
+    assert pool_clip.markers == {25: stored(beat_marker(25))}
 
 
 def test_run_nothing_selected(monkeypatch):

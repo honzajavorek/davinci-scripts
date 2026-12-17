@@ -1,24 +1,8 @@
 import pytest
+from analysis_builders import analysis, level
 from fake_resolve import FakeMediaPoolItem, FakeTimelineItem
 
 from davinci_scripts.resolve.markers import Marker, parse_fps, pick_clips, plan_markers
-
-
-def level(name, times, confidence=1.0, skipped=()):
-    return {
-        "level": name,
-        "times": list(times),
-        "skipped": [{"start": start, "end": end} for start, end in skipped],
-        "confidence": confidence,
-    }
-
-
-def analysis(*levels):
-    """An analysis with all four levels; the ones not given are empty"""
-    given = {item["level"]: item for item in levels}
-    names = ("beat", "bar", "half-phrase", "phrase")
-    full = [given.get(name, level(name, [])) for name in names]
-    return {"version": 1, "duration": 100.0, "meter": 4, "levels": full}
 
 
 def test_plan_markers_priority():

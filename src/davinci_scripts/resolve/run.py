@@ -98,7 +98,7 @@ def _mark_clip(clip, repo: Path, log) -> None:
             int(clip.GetClipProperty("Frames")),
         )
         report = apply_markers(clip, markers)
-    except (AnalysisFailed, ValueError, MarkerError) as error:
+    except (AnalysisFailed, OSError, ValueError, MarkerError) as error:
         log(f"{name}: failed: {error}")
         return
     log(summary_line(name, analysis, report.added, report.skipped_foreign))
