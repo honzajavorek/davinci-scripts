@@ -77,3 +77,37 @@ def test_analyze_noise_gives_no_bars(detector, tmp_path):
     assert levels["bar"]["times"] == []
     assert levels["half-phrase"]["times"] == []
     assert levels["phrase"]["times"] == []
+
+
+def test_build_analysis_without_meter_or_bars():
+    detection = Detection(
+        beats=np.array([]),
+        downbeats=np.array([]),
+        downbeat_activation=np.zeros(10),
+        frame_rate=50.0,
+    )
+    bars = Bars(
+        starts=np.array([]),
+        confident=np.array([], dtype=bool),
+        meter=None,
+        skipped=[],
+        confidence=0.0,
+    )
+    phrases = Phrases(
+        phrases=np.array([]),
+        half_phrases=np.array([]),
+        skipped=[],
+        phrase_confidence=0.0,
+        half_confidence=0.0,
+    )
+    analysis = build_analysis(3.0, detection, bars, phrases)
+    assert analysis["meter"] is None
+    assert analysis["levels"] == [
+        {"level": name, "times": [], "skipped": [], "confidence": confidence}
+        for name, confidence in [
+            ("beat", 1.0),
+            ("bar", 0.0),
+            ("half-phrase", 0.0),
+            ("phrase", 0.0),
+        ]
+    ]

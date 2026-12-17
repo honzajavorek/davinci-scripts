@@ -49,3 +49,33 @@ def test_store_then_load(tmp_path, monkeypatch):
     cache.store("abc", {"version": 1, "levels": []})
     assert cache.load("abc") == {"version": 1, "levels": []}
     assert cache.load("other") is None
+
+
+@pytest.mark.parametrize("content", ["{not json", "[1, 2]", ""])
+def test_load_corrupt_file_raises_cache_error(tmp_path, monkeypatch, content):
+    monkeypatch.setenv("DAVINCI_SCRIPTS_CACHE", str(tmp_path))
+    (tmp_path / "abc.json").write_text(content)
+    with pytest.raises(cache.CacheError, match=r"abc\.json"):
+        cache.load("abc")
+
+
+def test_store_replaces_file_and_leaves_no_temp_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("DAVINCI_SCRIPTS_CACHE", str(tmp_path))
+    (tmp_path / "abc.json").write_text("old")
+    cache.store("abc", {"version": 1})
+    assert cache.load("abc") == {"version": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["abc.json"]
+
+
+def test_store_failure_keeps_old_file_and_no_temp_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("DAVINCI_SCRIPTS_CACHE", str(tmp_path))
+    (tmp_path / "abc.json").write_text('{"version": 0}')
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cache.os, "replace", fail)
+    with pytest.raises(OSError):
+        cache.store("abc", {"version": 1})
+    assert cache.load("abc") == {"version": 0}
+    assert [p.name for p in tmp_path.iterdir()] == ["abc.json"]

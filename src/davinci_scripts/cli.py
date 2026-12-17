@@ -25,7 +25,7 @@ def beats(path: Path, no_cache: bool):
     """Print the beat, bar, half-phrase and phrase times of a media file as JSON."""
     try:
         analysis = _analysis(path, use_cache=not no_cache)
-    except AudioError as error:
+    except (AudioError, cache.CacheError) as error:
         click.echo(str(error), err=True)
         raise SystemExit(2) from error
     click.echo(json.dumps(analysis))

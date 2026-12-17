@@ -4,6 +4,7 @@ from click.testing import CliRunner
 from synth import synth_song, write_wav
 
 from davinci_scripts import cli
+from davinci_scripts.beats import cache
 from davinci_scripts.beats.audio import SAMPLE_RATE
 from davinci_scripts.beats.detect import Detector
 
@@ -70,3 +71,15 @@ def test_cli_audio_error_exit_2(tmp_path, monkeypatch):
     assert result.stdout == ""
     assert "missing.wav" in result.stderr
     assert "No such file or directory" in result.stderr
+
+
+def test_cli_corrupt_cache_exit_2(tmp_path, monkeypatch):
+    use_cache_dir(tmp_path, monkeypatch)
+    wav = make_wav(tmp_path)
+    cache_file = tmp_path / "cache" / f"{cache.key(wav)}.json"
+    cache_file.parent.mkdir()
+    cache_file.write_text("{not json")
+    result = CliRunner().invoke(cli.main, ["beats", str(wav)])
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert cache_file.name in result.stderr
