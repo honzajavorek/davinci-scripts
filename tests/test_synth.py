@@ -34,3 +34,31 @@ def test_synth_is_deterministic():
 def test_synth_noise():
     noise = synth_noise(2.0, sr=8000)
     assert len(noise) == 16000 and noise.dtype == np.float32
+
+
+def _rms(signal, sr, start, length=0.05):
+    chunk = signal[int(start * sr) : int((start + length) * sr)]
+    return float(np.sqrt(np.mean(chunk**2)))
+
+
+def test_synth_onsets_match_ground_truth():
+    song = synth_song(bars=8)
+    sr = song.sr
+    on = np.mean([_rms(song.signal, sr, t) for t in song.beats[1:-1]])
+    off = np.mean([_rms(song.signal, sr, t + 0.2) for t in song.beats[1:-1]])
+    assert on > 1.5 * off
+
+
+def _highband(signal, sr, start, length=0.3):
+    chunk = signal[int(start * sr) : int((start + length) * sr)]
+    spectrum = np.abs(np.fft.rfft(chunk))
+    freqs = np.fft.rfftfreq(len(chunk), 1 / sr)
+    return float(spectrum[freqs > 4000].sum())
+
+
+def test_synth_crash_marks_section_starts():
+    song = synth_song(bars=32, section_bars=8)
+    boundary = [_highband(song.signal, song.sr, t) for t in song.section_starts[1:]]
+    # a downbeat that is not a section start, offset past the hat of its own beat
+    inner = [_highband(song.signal, song.sr, t) for t in song.downbeats[[4, 12, 20]]]
+    assert min(boundary) > 1.5 * max(inner)

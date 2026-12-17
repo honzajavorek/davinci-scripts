@@ -126,8 +126,8 @@ def _render_bar(
     _add(signal, bar_t, 0.8 * _bass(root, n * beat, sr), sr)
     if section_bars and bar % section_bars == 0:
         _add(signal, bar_t, 0.5 * drums.crash, sr)
-        if bright:
-            _add(signal, bar_t, 0.3 * _lead(root, n * beat, sr), sr)
+    if bright:
+        _add(signal, bar_t, 0.3 * _lead(root, n * beat, sr), sr)
     for k in range(n):
         t = (start + k) * beat
         strong = k == 0 or (k == 2 and n == 4)
