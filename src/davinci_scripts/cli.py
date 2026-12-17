@@ -5,6 +5,7 @@ from pathlib import Path
 
 import click
 
+from davinci_scripts import install as installer
 from davinci_scripts.beats import cache
 from davinci_scripts.beats.analysis import analyze_file
 from davinci_scripts.beats.audio import AudioError
@@ -40,3 +41,10 @@ def _analysis(path: Path, use_cache: bool) -> dict:
     analysis = analyze_file(path, Detector())
     cache.store(key, analysis)
     return analysis
+
+
+@main.command(name="install")
+def install_command():
+    """Link the Resolve scripts into Resolve's Scripts folder, then restart Resolve"""
+    repo = Path(__file__).resolve().parents[2]
+    click.echo(installer.install(repo))
