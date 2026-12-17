@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from synth import synth_song
 
 from davinci_scripts.beats.bars import confident_bars
@@ -41,6 +42,7 @@ def test_odd_bar_skipped_only_locally():
 def test_pickup_not_a_bar():
     song = synth_song(bars=16, pickup_beats=1)
     bars = _run(song)
+    assert len(bars.starts) == 16
     assert bars.starts[0] == song.downbeats[0]
     assert bars.starts[0] > song.beats[0]
     assert bars.confident.all()
@@ -57,3 +59,47 @@ def test_no_downbeats():
     assert len(bars.starts) == 0
     assert bars.meter is None
     assert bars.confidence == 0.0
+
+
+def _spikes(frames, value=0.9, n=2000):
+    act = np.zeros(n)
+    act[frames] = value
+    return act
+
+
+def test_wrong_beat_count_alone_is_skipped():
+    song = synth_song(bars=16)
+    beats = np.delete(song.beats, 4 * 10 + 2)  # a dropped beat in bar 10
+    bars = confident_bars(beats, song.downbeats, _activation(song), FPS)
+    assert list(np.flatnonzero(~bars.confident)) == [10]
+
+
+def test_wrong_length_alone_is_skipped():
+    song = synth_song(bars=16)
+    downbeats = song.downbeats.copy()
+    downbeats[10] -= 0.25  # same beat counts, bars 9 and 10 are 12.5 % off
+    act = _spikes(np.round(downbeats * FPS).astype(int))
+    bars = confident_bars(song.beats, downbeats, act, FPS)
+    assert list(np.flatnonzero(~bars.confident)) == [9, 10]
+    assert bars.skipped == [(downbeats[9], downbeats[11])]
+
+
+@pytest.mark.parametrize(("offset", "expected"), [(2, True), (3, False)])
+def test_activation_window(offset, expected):
+    song = synth_song(bars=16)
+    act = _spikes(np.round(song.downbeats * FPS).astype(int) + offset)
+    bars = confident_bars(song.beats, song.downbeats, act, FPS)
+    assert bars.confident.all() == expected
+    assert bars.confident.any() == expected
+
+
+def test_truncated_final_bar_skipped():
+    song = synth_song(bars=8)
+    bars = confident_bars(song.beats[:-3], song.downbeats, _activation(song), FPS)
+    assert list(np.flatnonzero(~bars.confident)) == [7]
+    assert bars.skipped == [(song.downbeats[7], song.downbeats[7] + 2.0)]
+
+
+def test_downbeats_without_beats_fail():
+    with pytest.raises(ValueError):
+        confident_bars(np.array([]), np.array([1.0]), np.zeros(100), FPS)

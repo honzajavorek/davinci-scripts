@@ -89,6 +89,8 @@ def confident_bars(
     if len(starts) == 0:
         return Bars(starts, np.zeros(0, dtype=bool), None, [], 0.0)
     beats = np.asarray(beats, dtype=float)
+    if len(beats) == 0:
+        raise ValueError("downbeats without any beats")
     ends = _bar_ends(starts, beats)
     counts = _beat_counts(starts, ends, beats)
     meter = Counter(counts.tolist()).most_common(1)[0][0]
