@@ -42,3 +42,13 @@ def test_activation_shape(detector):
         abs(len(d.downbeat_activation) / d.frame_rate - len(song.signal) / song.sr)
         < 0.1
     )
+
+
+def test_downbeat_activation_peaks_at_downbeats(detector):
+    song = synth_song(bpm=120, beats_per_bar=4, bars=24)
+    act = detector(song.signal, song.sr).downbeat_activation
+    assert act.min() >= 0 and act.max() <= 1
+    frames = np.round(song.downbeats * 50).astype(int)
+    mask = np.zeros(len(act), dtype=bool)
+    mask[frames[frames < len(act)]] = True
+    assert act[mask].mean() > act[~mask].mean()
