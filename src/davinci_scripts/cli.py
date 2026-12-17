@@ -1,0 +1,42 @@
+"""Command line entry point: `davinci-scripts beats PATH`"""
+
+import json
+from pathlib import Path
+
+import click
+
+from davinci_scripts.beats import cache
+from davinci_scripts.beats.analysis import analyze_file
+from davinci_scripts.beats.audio import AudioError
+from davinci_scripts.beats.detect import Detector
+
+
+@click.group()
+def main():
+    """Scripts for DaVinci Resolve"""
+
+
+@main.command()
+@click.argument("path", type=click.Path(path_type=Path))
+@click.option(
+    "--no-cache", is_flag=True, help="Analyse again, ignoring any cached result."
+)
+def beats(path: Path, no_cache: bool):
+    """Print the beat, bar, half-phrase and phrase times of a media file as JSON."""
+    try:
+        analysis = _analysis(path, use_cache=not no_cache)
+    except AudioError as error:
+        click.echo(str(error), err=True)
+        raise SystemExit(2) from error
+    click.echo(json.dumps(analysis))
+
+
+def _analysis(path: Path, use_cache: bool) -> dict:
+    key = cache.key(path)
+    if use_cache:
+        cached = cache.load(key)
+        if cached is not None:
+            return cached
+    analysis = analyze_file(path, Detector())
+    cache.store(key, analysis)
+    return analysis
