@@ -44,13 +44,13 @@ def write_request(root, stem=STEM, mtime=None):
 
 
 class Notifications:
-    def __init__(self, fail=False):
+    def __init__(self, fail=None):
         self.shown = []
         self.fail = fail
 
     def __call__(self, title, body):
         if self.fail:
-            raise subprocess.CalledProcessError(1, "osascript")
+            raise self.fail
         self.shown.append((title, body))
 
 
@@ -315,10 +315,41 @@ def test_notification_failure_does_not_lose_result(tmp_path, capsys):
     clock = Clock()
     request = write_request(tmp_path, mtime=clock() - 10)
     write_request(tmp_path, "run1__2__24__24", mtime=clock() - 10)
-    handled, _ = run(tmp_path, clock=clock, notify=Notifications(fail=True))
+    handled, _ = run(
+        tmp_path,
+        clock=clock,
+        notify=Notifications(fail=subprocess.CalledProcessError(1, "osascript")),
+    )
     assert handled == 2
     assert not request.exists()
     assert (tmp_path / "results" / f"{STEM}.otio").exists()
     assert (tmp_path / "results" / "run1__2__24__24.otio").exists()
     assert not (tmp_path / "requests" / "failed").exists()
     assert "osascript" in capsys.readouterr().err
+
+
+def test_notification_timeout_is_logged_and_serving_goes_on(tmp_path, capsys):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+    write_request(tmp_path, "run1__2__24__24", mtime=clock() - 10)
+    notify = Notifications(fail=subprocess.TimeoutExpired("osascript", 10))
+    handled, _ = run(tmp_path, clock=clock, notify=notify)
+    assert handled == 2
+    assert "TimeoutExpired" in capsys.readouterr().err
+    assert (tmp_path / "results" / "run1__2__24__24.otio").exists()
+
+
+def test_poison_request_is_notified(tmp_path, monkeypatch):
+    from davinci_scripts.helper import serve as module
+
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+
+    def broken(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(module, "_write_result", broken)
+    notify = Notifications()
+    run(tmp_path, clock=clock, notify=notify)
+    assert notify.shown == [("Beat Markers failed: song.wav", "OSError: disk full")]
+    assert (tmp_path / "requests" / "failed" / f"{STEM}.csv").exists()

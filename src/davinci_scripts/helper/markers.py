@@ -37,8 +37,8 @@ FPS_VALUES = {
 
 TIMECODE = re.compile(r"([0-9]{2}):([0-9]{2}):([0-9]{2})([:;])([0-9]{2})")
 
-# Frame numbers dropped per minute, by nominal rate
-DROPPED = {30: 2, 60: 4}
+# Frame numbers dropped per minute, by Resolve's drop-frame rate
+DROPPED = {"29.97 DF": 2, "59.94 DF": 4}
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,7 @@ def frames_from_timecode(tc: str, fps_name: str) -> int:
     total = (hours * 3600 + minutes * 60 + seconds) * nominal + frames
     if separator == ":" and not fps_name.endswith(" DF"):
         return total
-    dropped = DROPPED.get(nominal)
+    dropped = DROPPED.get(fps_name)
     if dropped is None:
         raise ValueError(f"No drop-frame timecode at {fps_name}: {tc!r}")
     if seconds == 0 and minutes % 10 != 0 and frames < dropped:

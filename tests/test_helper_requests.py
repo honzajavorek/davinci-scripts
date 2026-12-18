@@ -8,8 +8,12 @@ from davinci_scripts.helper.requests import ClipInfo, Request, clip_info, parse_
 
 def test_parse_stem():
     assert parse_stem("ab12-cd__2__29.97-DF__24") == Request(
-        "ab12-cd__2__29.97-DF__24", "ab12-cd", 2, 30000 / 1001, 24.0, "29.97 DF"
+        "ab12-cd__2__29.97-DF__24", "ab12-cd", 2, "29.97 DF", 24.0
     )
+
+
+def test_parse_stem_clip_rate_comes_from_the_name():
+    assert parse_stem("ab__1__29.97-DF__24").clip_rate == 30000 / 1001
 
 
 def test_parse_stem_drop_frame_timeline_rate():

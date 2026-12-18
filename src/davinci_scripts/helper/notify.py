@@ -6,6 +6,9 @@ from collections.abc import Callable
 from davinci_scripts.helper.markers import PRIORITY
 from davinci_scripts.helper.otio import ERROR, SUMMARY
 
+# Seconds; a hung osascript must not block the serve loop
+TIMEOUT = 10
+
 LEVELS = tuple(reversed(PRIORITY))
 
 
@@ -18,6 +21,7 @@ def message(name: str, timeline: dict) -> tuple[str, str]:
     counts = dict.fromkeys(LEVELS, 0)
     for marker in markers:
         if marker["name"] != SUMMARY:
+            # the note starts with the level, see _level_markers in markers.py
             counts[marker["metadata"]["Resolve_OTIO"]["Note"].split(",")[0]] += 1
     line = ", ".join(f"{level} {count}" for level, count in counts.items())
     return f"Beat Markers: {name}", f"{line}\n{notes[SUMMARY]}"
@@ -31,4 +35,4 @@ def _quoted(text: str) -> str:
 def show(title: str, body: str, run: Callable = subprocess.run) -> None:
     """Display a macOS notification, raising when osascript fails"""
     script = f"display notification {_quoted(body)} with title {_quoted(title)}"
-    run(["osascript", "-e", script], check=True, capture_output=True)
+    run(["osascript", "-e", script], check=True, capture_output=True, timeout=TIMEOUT)

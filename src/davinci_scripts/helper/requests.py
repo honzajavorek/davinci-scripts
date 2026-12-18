@@ -26,9 +26,12 @@ class Request:
     stem: str
     run: str
     index: int
-    clip_rate: float
+    clip_fps: str  # Resolve's name for the rate, e.g. "29.97 DF"
     timeline_rate: float
-    clip_fps: str  # Resolve's name for the clip rate, e.g. "29.97 DF"
+
+    @property
+    def clip_rate(self) -> float:
+        return parse_fps(self.clip_fps)
 
 
 def parse_stem(stem: str) -> Request:
@@ -37,13 +40,13 @@ def parse_stem(stem: str) -> Request:
     if match is None:
         raise ValueError(f"Not a request name: {stem!r}")
     clip_fps = match["clip_rate"].replace("-", " ")
+    parse_fps(clip_fps)  # reject an unknown rate here, not later
     return Request(
         stem=stem,
         run=match["run"],
         index=int(match["index"]),
-        clip_rate=parse_fps(clip_fps),
-        timeline_rate=parse_fps(match["timeline_rate"].replace("-", " ")),
         clip_fps=clip_fps,
+        timeline_rate=parse_fps(match["timeline_rate"].replace("-", " ")),
     )
 
 

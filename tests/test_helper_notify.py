@@ -52,6 +52,7 @@ def test_show_runs_osascript_with_quoted_strings():
         'display notification "say \\"hi\\" \\\\" with title "A \\"B\\" \\\\ C"',
     ]
     assert kwargs["check"] is True
+    assert kwargs["timeout"] == 10
 
 
 def test_show_raises_when_osascript_fails():
