@@ -1,71 +1,117 @@
 import os
+import plistlib
+import subprocess
+from pathlib import Path
 
-from davinci_scripts.install import install
+from davinci_scripts.install import (
+    LABEL,
+    RESOLVE_SCRIPTS,
+    UV,
+    agent_plist,
+    install,
+    old_links,
+)
+
+
+class FakeRun:
+    def __init__(self, bootout_code=0):
+        self.calls = []
+        self.bootout_code = bootout_code
+
+    def __call__(self, args, check=False, **kwargs):
+        self.calls.append(list(args))
+        code = self.bootout_code if args[1] == "bootout" else 0
+        if check and code:
+            raise subprocess.CalledProcessError(code, args)
+        return subprocess.CompletedProcess(args, code)
 
 
 def make_repo(tmp_path):
     repo = tmp_path / "repo"
     (repo / "resolve" / "Utility").mkdir(parents=True)
+    (repo / "resolve" / "Utility" / "Beat Markers.lua").write_text("-- lua\n")
     return repo
 
 
-def test_install_creates_link(tmp_path):
+def run_install(tmp_path, run=None):
+    run = run or FakeRun()
     repo = make_repo(tmp_path)
-    scripts = tmp_path / "Scripts"
-
-    link = install(repo, scripts)
-
-    assert link == scripts / "Utility" / "davinci-scripts"
-    assert link.is_symlink()
-    assert os.readlink(link) == str(repo / "resolve" / "Utility")
+    root = tmp_path / "shared"
+    agents = tmp_path / "agents"
+    lines = install(repo, root, agents, tmp_path / "old", run=run)
+    return repo, root, agents, run, lines
 
 
-def test_install_is_idempotent(tmp_path):
-    repo = make_repo(tmp_path)
-    scripts = tmp_path / "Scripts"
+def test_agent_plist():
+    assert agent_plist(Path("/r"), Path("/shared"), Path("/log")) == {
+        "Label": "davinci-scripts.serve",
+        "ProgramArguments": [UV, "run", "--project", "/r", "davinci-scripts", "serve"],
+        "WatchPaths": ["/shared/requests"],
+        "StandardOutPath": "/log",
+        "StandardErrorPath": "/log",
+        "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/bin:/bin"},
+        "ThrottleInterval": 1,
+    }
 
-    first = install(repo, scripts)
-    second = install(repo, scripts)
 
-    assert second == first
-    assert os.readlink(second) == str(repo / "resolve" / "Utility")
-    assert sorted(p.name for p in (scripts / "Utility").iterdir()) == [
-        "davinci-scripts"
+def test_install_creates_folders_copies_script_writes_plist(tmp_path):
+    repo, root, agents, _, _ = run_install(tmp_path)
+
+    assert (root / "requests").is_dir()
+    assert (root / "results").is_dir()
+    assert (root / "Beat Markers.lua").read_text() == "-- lua\n"
+    with open(agents / f"{LABEL}.plist", "rb") as file:
+        assert plistlib.load(file)["ProgramArguments"][3] == str(repo)
+
+
+def test_install_runs_launchctl_and_open_in_order(tmp_path):
+    _, root, agents, run, _ = run_install(tmp_path)
+    domain = f"gui/{os.getuid()}"
+
+    assert run.calls == [
+        ["launchctl", "bootout", f"{domain}/{LABEL}"],
+        ["launchctl", "bootstrap", domain, str(agents / f"{LABEL}.plist")],
+        ["open", "-R", str(root / "Beat Markers.lua")],
+        ["open", str(RESOLVE_SCRIPTS)],
     ]
 
 
-def test_install_refuses_foreign_file(tmp_path):
+def test_install_survives_bootout_failure(tmp_path):
+    _, _, _, run, lines = run_install(tmp_path, FakeRun(bootout_code=3))
+
+    assert len(run.calls) == 4
+    assert "Option-drag" in lines[-1]
+
+
+def test_install_twice_is_fine(tmp_path):
+    repo, root, agents, run, _ = run_install(tmp_path)
+    install(repo, root, agents, tmp_path / "old", run=run)
+
+    assert len(run.calls) == 8
+    assert (root / "Beat Markers.lua").read_text() == "-- lua\n"
+
+
+def test_install_removes_old_links(tmp_path):
     repo = make_repo(tmp_path)
-    scripts = tmp_path / "Scripts"
-    (scripts / "Utility").mkdir(parents=True)
-    foreign = scripts / "Utility" / "davinci-scripts"
-    foreign.write_text("mine")
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "davinci-scripts").symlink_to(repo / "resolve" / "Utility")
+    install(repo, tmp_path / "s", tmp_path / "a", old, run=FakeRun())
 
-    try:
-        install(repo, scripts)
-    except FileExistsError:
-        pass
-    else:
-        raise AssertionError("expected FileExistsError")
-
-    assert not foreign.is_symlink()
-    assert foreign.read_text() == "mine"
+    assert not os.path.lexists(old / "davinci-scripts")
 
 
-def test_install_refuses_link_to_another_folder(tmp_path):
+def test_old_links_only_repo_symlinks(tmp_path):
     repo = make_repo(tmp_path)
-    scripts = tmp_path / "Scripts"
-    (scripts / "Utility").mkdir(parents=True)
-    other = tmp_path / "other-checkout"
-    other.mkdir()
-    link = scripts / "Utility" / "davinci-scripts"
-    link.symlink_to(other)
+    old = tmp_path / "old"
+    old.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (old / "davinci-scripts").symlink_to(repo / "resolve" / "Utility")
+    (old / "Beat Markers.py").write_text("real file")
+    assert old_links(old, repo) == [old / "davinci-scripts"]
 
-    try:
-        install(repo, scripts)
-    except FileExistsError:
-        pass
-    else:
-        raise AssertionError("expected FileExistsError")
-
-    assert os.readlink(link) == str(other)
+    (old / "davinci-scripts").unlink()
+    (old / "davinci-scripts").symlink_to(elsewhere)
+    assert old_links(old, repo) == []
+    assert old_links(tmp_path / "missing", repo) == []

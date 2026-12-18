@@ -1,0 +1,1 @@
+-- Beat Markers: placeholder, the real script comes in a later task
