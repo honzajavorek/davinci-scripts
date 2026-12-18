@@ -162,14 +162,19 @@ local function import_one(project, pool, original, job, name, path)
   if not ok then
     line = name .. ": " .. tostring(line)
   end
-  local cleaned, problem = pcall(function()
-    pool:DeleteTimelines({ timeline })
-    if original then
-      project:SetCurrentTimeline(original)
+  local function attempt(step)
+    local cleaned, problem = pcall(step)
+    if not cleaned then
+      line = line .. " (could not clean up the temporary timeline: " .. tostring(problem) .. ")"
     end
+  end
+  attempt(function()
+    pool:DeleteTimelines({ timeline })
   end)
-  if not cleaned then
-    line = line .. " (could not clean up the temporary timeline: " .. tostring(problem) .. ")"
+  if original then
+    attempt(function()
+      project:SetCurrentTimeline(original)
+    end)
   end
   return line
 end
@@ -220,7 +225,7 @@ function M.run(resolve, env)
   local original = project:GetCurrentTimeline()
   local page = resolve:GetCurrentPage()
   local timeline_items = nil
-  if original and (page == "edit" or page == "cut") and original.GetSelectedClips then
+  if original and (page == "edit" or page == "cut") then
     local ok, selected = pcall(function()
       return original:GetSelectedClips()
     end)

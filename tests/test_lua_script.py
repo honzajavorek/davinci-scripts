@@ -290,7 +290,6 @@ def test_import_returning_nil_is_reported(lua):
         local w = F.world("media")
         w.pool.selected = {F.clip("clip.wav")}
         local env = w.env()
-        local import = w.pool.ImportTimelineFromFile
         w.pool.ImportTimelineFromFile = function() return nil end
         w.fs[w.root .. "results/run1__1__25__1000__24.otio"] = true
         return M.run(w.resolve, env)
@@ -336,3 +335,27 @@ def test_root_matches_helper_root(lua):
 
     suffix = lua.eval("M.ROOT_SUFFIX")
     assert str(Path.home()) + suffix == str(ROOT) + "/"
+
+
+def test_failing_delete_still_restores_the_timeline(lua):
+    out = lua.execute("""
+        local w = F.world("media")
+        w.pool.selected = {F.clip("clip.wav")}
+        local original = F.timeline("mine")
+        w.project.current = original
+        w.pool.DeleteTimelines = function() error("cannot delete") end
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        return lines[1], w.project.current == original
+    """)
+    assert "cannot delete" in out[0]
+    assert out[1] is True
+
+
+def test_unknown_index_on_timeline_userdata_is_survived(lua):
+    out = lua.execute("""
+        local w = F.world("edit")
+        w.pool.selected = {F.clip("clip.wav")}
+        w.project.current = setmetatable({}, {__index = function() error("no such member") end})
+        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))[1]
+    """)
+    assert out == "clip.wav: beat 1"
