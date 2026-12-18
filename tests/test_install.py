@@ -3,24 +3,31 @@ import plistlib
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from davinci_scripts.install import (
     LABEL,
+    MANUAL_STEP,
     RESOLVE_SCRIPTS,
     UV,
     agent_plist,
     install,
     old_links,
+    report_lines,
 )
 
 
 class FakeRun:
-    def __init__(self, bootout_code=0):
+    def __init__(self, bootout_code=0, failing=None):
         self.calls = []
         self.bootout_code = bootout_code
+        self.failing = failing
 
     def __call__(self, args, check=False, **kwargs):
         self.calls.append(list(args))
         code = self.bootout_code if args[1] == "bootout" else 0
+        if args[0] == self.failing or args[1] == self.failing:
+            code = 1
         if check and code:
             raise subprocess.CalledProcessError(code, args)
         return subprocess.CompletedProcess(args, code)
@@ -81,6 +88,31 @@ def test_install_survives_bootout_failure(tmp_path):
 
     assert len(run.calls) == 4
     assert "Option-drag" in lines[-1]
+
+
+def test_install_raises_when_bootstrap_fails(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        run_install(tmp_path, FakeRun(failing="bootstrap"))
+
+
+def test_install_reports_when_open_fails(tmp_path):
+    _, root, _, run, lines = run_install(tmp_path, FakeRun(failing="open"))
+
+    assert [call[0] for call in run.calls].count("open") == 1
+    assert any("Started the helper" in line for line in lines)
+    assert "Could not open" in lines[-1]
+    assert str(root) in lines[-1]
+    assert str(RESOLVE_SCRIPTS) in lines[-1]
+
+
+def test_report_lines(tmp_path):
+    root, plist = tmp_path / "shared", tmp_path / "a.plist"
+    removed = [tmp_path / "old"]
+    shown = report_lines(root, plist, removed, opened=True)
+    assert shown[0].startswith(f"Prepared {root}")
+    assert f"Removed the old link {removed[0]}" in shown
+    assert shown[-1] == MANUAL_STEP
+    assert "Could not open" in report_lines(root, plist, [], opened=False)[-1]
 
 
 def test_install_twice_is_fine(tmp_path):

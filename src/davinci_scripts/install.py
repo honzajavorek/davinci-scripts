@@ -61,6 +61,26 @@ def old_links(old_scripts: Path, repo: Path) -> list[Path]:
     return found
 
 
+def report_lines(
+    root: Path, plist: Path, removed: list[Path], opened: bool
+) -> list[str]:
+    """The lines to print after an install"""
+    lines = [
+        f"Prepared {root} (requests, results) and copied {LUA_NAME} there",
+        f"Started the helper {LABEL} ({plist})",
+    ]
+    lines += [f"Removed the old link {link}" for link in removed]
+    if opened:
+        lines.append(MANUAL_STEP)
+    else:
+        lines.append(
+            f"Could not open the Finder windows. Open {root} and {RESOLVE_SCRIPTS} "
+            "yourself (the second exists once Resolve has run), "
+            f"then Option-drag {LUA_NAME} into the Utility folder and restart DaVinci Resolve."
+        )
+    return lines
+
+
 def install(
     repo: Path,
     root: Path = ROOT,
@@ -87,13 +107,10 @@ def install(
     for link in removed:
         link.unlink()
 
-    run(["open", "-R", str(lua)], check=True)
-    run(["open", str(RESOLVE_SCRIPTS)], check=True)
-
-    lines = [
-        f"Prepared {root} (requests, results) and copied {LUA_NAME} there",
-        f"Started the helper {LABEL} ({plist})",
-    ]
-    lines += [f"Removed the old link {link}" for link in removed]
-    lines.append(MANUAL_STEP)
-    return lines
+    try:
+        run(["open", "-R", str(lua)], check=True)
+        run(["open", str(RESOLVE_SCRIPTS)], check=True)
+        opened = True
+    except subprocess.CalledProcessError:
+        opened = False  # the Resolve folder may not exist until Resolve has run once
+    return report_lines(root, plist, removed, opened)
