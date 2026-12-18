@@ -21,7 +21,7 @@ def test_parse_stem():
         "ab__1__24__-1__24",
         "ab__1__24__10__24 DF",
         "ab__1__24__10__7",
-        "AB__1__24__10__24",
+        "ab__1__24-DF__10__24",
         "ab__1__24__10__24__extra",
     ],
 )
@@ -70,3 +70,7 @@ def test_media_path_rejects_wrong_row_count(text):
 def test_media_path_rejects_empty_value(text):
     with pytest.raises(ValueError):
         media_path(_csv(text))
+
+
+def test_parse_stem_accepts_mixed_case_run():
+    assert parse_stem("Ab-9Z__1__24__10__24").run == "Ab-9Z"

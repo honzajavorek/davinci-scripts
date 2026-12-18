@@ -9,7 +9,7 @@ from pathlib import Path
 from davinci_scripts.helper.markers import parse_fps
 
 STEM = re.compile(
-    r"(?P<run>[0-9a-f]+(?:-[0-9a-f]+)*)"
+    r"(?P<run>[0-9A-Za-z-]+)"
     r"__(?P<index>[1-9][0-9]*)"
     r"__(?P<clip_fps>[0-9.]+(?:-DF)?)"
     r"__(?P<frames>[1-9][0-9]*)"
