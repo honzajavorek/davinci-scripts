@@ -46,9 +46,9 @@ def _analysis(path: Path, use_cache: bool) -> dict:
 
 @main.command(name="install")
 def install_command():
-    """Link the Resolve scripts into Resolve's Scripts folder, then restart Resolve"""
+    """Set up the shared folder and the helper, and open Finder for the Lua script"""
     repo = Path(__file__).resolve().parents[2]
-    click.echo(installer.install(repo))
+    click.echo("\n".join(installer.install(repo)))
 
 
 @main.command(name="serve")
