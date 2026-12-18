@@ -21,17 +21,28 @@ STEM = re.compile(
 REQUIRED_COLUMNS = ("File Name", "Clip Directory", "Duration TC")
 
 
+def _fps_name(dashed: str) -> str:
+    """Resolve's frame rate name from its dashed form in a request name, raising for an unknown rate"""
+    name = dashed.replace("-", " ")
+    parse_fps(name)
+    return name
+
+
 @dataclass(frozen=True)
 class Request:
     stem: str
     run: str
     index: int
     clip_fps: str  # Resolve's name for the rate, e.g. "29.97 DF"
-    timeline_rate: float
+    timeline_fps: str
 
     @property
     def clip_rate(self) -> float:
         return parse_fps(self.clip_fps)
+
+    @property
+    def timeline_rate(self) -> float:
+        return parse_fps(self.timeline_fps)
 
 
 def parse_stem(stem: str) -> Request:
@@ -39,14 +50,12 @@ def parse_stem(stem: str) -> Request:
     match = STEM.fullmatch(stem)
     if match is None:
         raise ValueError(f"Not a request name: {stem!r}")
-    clip_fps = match["clip_rate"].replace("-", " ")
-    parse_fps(clip_fps)  # reject an unknown rate here, not later
     return Request(
         stem=stem,
         run=match["run"],
         index=int(match["index"]),
-        clip_fps=clip_fps,
-        timeline_rate=parse_fps(match["timeline_rate"].replace("-", " ")),
+        clip_fps=_fps_name(match["clip_rate"]),
+        timeline_fps=_fps_name(match["timeline_rate"]),
     )
 
 

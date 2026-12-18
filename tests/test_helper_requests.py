@@ -8,7 +8,7 @@ from davinci_scripts.helper.requests import ClipInfo, Request, clip_info, parse_
 
 def test_parse_stem():
     assert parse_stem("ab12-cd__2__29.97-DF__24") == Request(
-        "ab12-cd__2__29.97-DF__24", "ab12-cd", 2, "29.97 DF", 24.0
+        "ab12-cd__2__29.97-DF__24", "ab12-cd", 2, "29.97 DF", "24"
     )
 
 
@@ -99,3 +99,8 @@ def test_clip_info_rejects_empty_value(text):
 
 def test_parse_stem_accepts_mixed_case_run():
     assert parse_stem("Ab-9Z__1__24__24").run == "Ab-9Z"
+
+
+def test_parse_stem_keeps_both_rates_as_resolve_names():
+    request = parse_stem("ab__1__24__59.94-DF")
+    assert (request.clip_fps, request.timeline_fps) == ("24", "59.94 DF")
