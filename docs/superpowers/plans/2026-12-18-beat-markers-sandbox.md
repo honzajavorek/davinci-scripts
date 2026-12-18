@@ -1,6 +1,6 @@
 # Beat Markers for the Sandboxed Resolve: Implementation Plan
 
-**Status:** Not started
+**Status:** Tasks 1–6 done and reviewed; Task 7 (check in Resolve, Honza) pending
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -51,9 +51,9 @@
   - `parse_stem(stem: str) -> Request`: raises `ValueError` on anything that doesn't match the stem format exactly.
   - `media_path(csv_bytes: bytes) -> Path`: the CSV is UTF-16 with a BOM, comma-separated, with a header row and exactly one data row. It returns `Path(row["Clip Directory"]) / row["File Name"]`. Raises `ValueError` if the header lacks either column, if there isn't exactly one data row, or if a value is empty.
 
-- [ ] **Step 1: Move the files and delete the old runner.** Do it with `git mv` and `git rm`. Fix the imports in the moved test, and delete the tests of `pick_clips`, `summary_line` and `run`.
+- [x] **Step 1: Move the files and delete the old runner.** Do it with `git mv` and `git rm`. Fix the imports in the moved test, and delete the tests of `pick_clips`, `summary_line` and `run`.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```python
 # tests/test_helper_markers.py (added)
@@ -124,16 +124,16 @@ def test_media_path_rejects_missing_column_and_extra_rows(): ...  # ValueError f
 
 Use the existing `analysis_builders` helpers. Extend them if they can't express `skipped` or a `None` meter.
 
-- [ ] **Step 3: Run them.** `uv run pytest tests/test_helper_markers.py tests/test_helper_requests.py -v`. Expected: FAIL.
+- [x] **Step 3: Run them.** `uv run pytest tests/test_helper_markers.py tests/test_helper_requests.py -v`. Expected: FAIL.
 
-- [ ] **Step 4: Implement**
+- [x] **Step 4: Implement**
   - `FPS_VALUES` gains `16`, `18`, `24`, `29.97`, `30`, `47.952`, `48`, `50`, `59.94`, `59.94 DF`, `60`, `72`, `95.904`, `96`, `100`, `119.88` and `120`. The fractional ones are `n * 1000 / 1001` with n = 24, 30, 48, 60, 96 or 120.
   - `analysis_note` is the bars part of the old `summary_line`: `"no bars found"` when the meter is `None`, otherwise `"meter <m>; skipped <spans or 'none'>"`.
   - `media_path` decodes with `"utf-16"` and parses with `csv.DictReader`.
 
-- [ ] **Step 5: Run the whole suite and the linters.** `uv run pytest && uv run ruff check && uv run ruff format --check`. Expected: all pass, clean.
+- [x] **Step 5: Run the whole suite and the linters.** `uv run pytest && uv run ruff check && uv run ruff format --check`. Expected: all pass, clean.
 
-- [ ] **Step 6: Commit** "Helper package: marker planning moved from the Resolve runner, request parsing"
+- [x] **Step 6: Commit** "Helper package: marker planning moved from the Resolve runner, request parsing"
 
 ---
 
@@ -158,7 +158,7 @@ The output copies the shape Resolve itself exports, which was verified to import
 
 In `marker_timeline`, the planned markers come first. The summary marker goes at frame `frames` (one past the clip's last frame), and the gap lasts `frames + 1`. In `error_timeline`, the error marker is the only marker, at frame 0, and the gap lasts 1 frame.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_marker_timeline_markers_and_summary():
@@ -178,13 +178,13 @@ def test_error_timeline(): ...  # one marker, name ERROR, frame 0, note == messa
 def test_timeline_is_json_serialisable(): ...  # json.dumps works on both
 ```
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_helper_otio.py -v`. Expected: FAIL.
+- [x] **Step 2: Run them.** `uv run pytest tests/test_helper_otio.py -v`. Expected: FAIL.
 
-- [ ] **Step 3: Implement both functions.** They're pure and return plain dicts.
+- [x] **Step 3: Implement both functions.** They're pure and return plain dicts.
 
-- [ ] **Step 4: Run the suite and the linters.** Expected: pass, clean.
+- [x] **Step 4: Run the suite and the linters.** Expected: pass, clean.
 
-- [ ] **Step 5: Commit** "Helper: OTIO result timelines"
+- [x] **Step 5: Commit** "Helper: OTIO result timelines"
 
 ---
 
@@ -204,7 +204,7 @@ def test_timeline_is_json_serialisable(): ...  # json.dumps works on both
   - `serve(root: Path, analyse, clock=time.time, sleep=time.sleep, settle=1.0, poll=0.5, keep=86400.0) -> int`: creates `requests/` and `results/` if missing. It deletes results older than `keep`. Then it loops: it handles every `requests/*.csv` whose mtime is at least `settle` seconds old, writing `results/<stem>.otio` (JSON, via `<stem>.otio.tmp` and `os.replace`) and deleting the request. It sleeps `poll` while unsettled requests remain, and returns the number handled once `requests/` holds no `.csv`. A file whose stem doesn't parse gets an error result named after its stem, so the script hears about it.
 - CLI: `davinci-scripts serve` calls `serve(ROOT, lambda p: _analysis(p, use_cache=True))` and prints `handled <n> request(s)`.
 
-- [ ] **Step 1: Write the failing tests** (fake `analyse`, `tmp_path` as the root, and a fake clock that `sleep` advances)
+- [x] **Step 1: Write the failing tests** (fake `analyse`, `tmp_path` as the root, and a fake clock that `sleep` advances)
 
 ```python
 def test_serve_handles_request(tmp_path):  # one settled request → result OTIO with planned markers + summary; request deleted; returns 1
@@ -216,15 +216,15 @@ def test_serve_never_leaves_tmp_files(tmp_path):  # no *.tmp in results after a 
 def test_cli_serve(monkeypatch): ...  # serve() patched; prints "handled 2 request(s)"
 ```
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_helper_serve.py tests/test_cli.py -v`. Expected: FAIL.
+- [x] **Step 2: Run them.** `uv run pytest tests/test_helper_serve.py tests/test_cli.py -v`. Expected: FAIL.
 
-- [ ] **Step 3: Implement `result_for`, `serve` and the CLI command.**
+- [x] **Step 3: Implement `result_for`, `serve` and the CLI command.**
 
-- [ ] **Step 4: Run the suite and the linters.** Expected: pass, clean.
+- [x] **Step 4: Run the suite and the linters.** Expected: pass, clean.
 
-- [ ] **Step 5: Manual check.** Write a request by hand into a temporary root, for the synthetic `synth_song` WAV made by `tests/synth.py` (CSV in UTF-16 as Resolve writes it, stem `test__1__24__2352__24`). Run `serve` on it from a Python one-liner and look at the resulting OTIO: it should have markers and a summary. Remove the temporary root afterwards.
+- [x] **Step 5: Manual check.** Write a request by hand into a temporary root, for the synthetic `synth_song` WAV made by `tests/synth.py` (CSV in UTF-16 as Resolve writes it, stem `test__1__24__2352__24`). Run `serve` on it from a Python one-liner and look at the resulting OTIO: it should have markers and a summary. Remove the temporary root afterwards.
 
-- [ ] **Step 6: Commit** "Helper: serve requests from the shared folder"
+- [x] **Step 6: Commit** "Helper: serve requests from the shared folder"
 
 ---
 
@@ -252,7 +252,7 @@ def test_cli_serve(monkeypatch): ...  # serve() patched; prints "handled 2 reque
 
     It returns the lines to print: what it did, then the manual step ("In the Finder windows, Option-drag *Beat Markers.lua* into the *Utility* folder (create it if missing), then restart DaVinci Resolve.").
 
-- [ ] **Step 1: Write the failing tests** (`tmp_path` for all folders, a recording fake `run`)
+- [x] **Step 1: Write the failing tests** (`tmp_path` for all folders, a recording fake `run`)
 
 ```python
 def test_agent_plist(): ...  # exact dict as above
@@ -269,13 +269,13 @@ def test_old_links_only_repo_symlinks(
 ): ...  # link into repo → listed; link elsewhere, real file → not
 ```
 
-- [ ] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 2: Run them.** Expected: FAIL.
 
-- [ ] **Step 3: Implement.** Also update the `install` command's docstring and output in `cli.py`.
+- [x] **Step 3: Implement.** Also update the `install` command's docstring and output in `cli.py`.
 
-- [ ] **Step 4: Run the suite and the linters.** Expected: pass, clean.
+- [x] **Step 4: Run the suite and the linters.** Expected: pass, clean.
 
-- [ ] **Step 5: Commit** "Install: shared folder, launchd helper, Finder handoff for the Lua script"
+- [x] **Step 5: Commit** "Install: shared folder, launchd helper, Finder handoff for the Lua script"
 
 ---
 
@@ -305,7 +305,7 @@ def test_old_links_only_repo_symlinks(
     6. return one line per clip.
   - `M.main()`: builds `env` from `bmd` (`createuuid` with characters outside `[%w%-]` stripped). It runs `M.run(resolve, env)` under `pcall`, and shows the lines in a UI Manager window (`fu.UIManager` and `bmd.UIDispatcher`: a window with a read-only text box and an OK button), falling back to `print` if any part of that fails.
 
-- [ ] **Step 1: Add `lupa` to the dev group** (`uv add --dev lupa`). Write `tests/fake_resolve.lua` with Lua fakes:
+- [x] **Step 1: Add `lupa` to the dev group** (`uv add --dev lupa`). Write `tests/fake_resolve.lua` with Lua fakes:
   - `FakeClip` (`GetName`, `GetUniqueId`, `GetClipProperty` for `File Path`/`FPS`/`Frames`, `GetMarkers`, `AddMarker`, `DeleteMarkerAtFrame`, one marker per frame);
   - `FakeTimelineItem`;
   - `FakeTimeline` (`GetSelectedClips`, `GetMarkers`, `GetName`);
@@ -315,7 +315,7 @@ def test_old_links_only_repo_symlinks(
   
   A fake `env` whose `wait` runs a test-supplied "helper" function, which creates results in the fake file system.
 
-- [ ] **Step 2: Write the failing tests** in `tests/test_lua_script.py`. They load `tests/fake_resolve.lua` and the script into one `lupa.lua51.LuaRuntime`, with `BEAT_MARKERS_TEST = true`.
+- [x] **Step 2: Write the failing tests** in `tests/test_lua_script.py`. They load `tests/fake_resolve.lua` and the script into one `lupa.lua51.LuaRuntime`, with `BEAT_MARKERS_TEST = true`.
 
 ```python
 def test_pick_clips_timeline_on_edit_page_pool_elsewhere(): ...
@@ -336,13 +336,13 @@ def test_error_result_is_reported_and_other_clips_marked(): ...
 def test_temp_timeline_deleted_and_current_restored(): ...  # also when AddMarker returns false
 ```
 
-- [ ] **Step 3: Run them.** `uv run pytest tests/test_lua_script.py -v`. Expected: FAIL.
+- [x] **Step 3: Run them.** `uv run pytest tests/test_lua_script.py -v`. Expected: FAIL.
 
-- [ ] **Step 4: Implement `Beat Markers.lua`.** Keep `main`'s UI code small; it can only be tested in Resolve.
+- [x] **Step 4: Implement `Beat Markers.lua`.** Keep `main`'s UI code small; it can only be tested in Resolve.
 
-- [ ] **Step 5: Run the suite and the linters.** Expected: pass, clean.
+- [x] **Step 5: Run the suite and the linters.** Expected: pass, clean.
 
-- [ ] **Step 6: Commit** "Lua menu script: requests, wait, import results as markers"
+- [x] **Step 6: Commit** "Lua menu script: requests, wait, import results as markers"
 
 ---
 
@@ -354,16 +354,16 @@ def test_temp_timeline_deleted_and_current_restored(): ...  # also when AddMarke
 - Modify: `README.md`, `docs/issues/frame-rates-unverified.md`, `docs/issues/install-in-resolve-unverified.md`
 - Delete: the empty `resolve/Utility` leftovers, if any besides `Beat Markers.lua`
 
-- [ ] **Step 1: README.** Keep the Beat Markers section's description of what the script does. Change:
+- [x] **Step 1: README.** Keep the Beat Markers section's description of what the script does. Change:
   - **Install:** needs uv and ffmpeg from Homebrew; run `uv sync` and `uv run davinci-scripts install`; in the two Finder windows that open, Option-drag *Beat Markers.lua* into *Utility* (create it if missing); restart Resolve. After updating the repo, run `install` again and drag the script again.
   - **Use:** select the clips, then *Workspace → Scripts → Beat Markers*. A window shows one line per clip. The first run downloads the model and can take a few minutes; Resolve may not respond meanwhile.
   - One sentence: it works with the free Resolve from the Mac App Store, and it keeps its working files in `~/Movies/davinci-scripts`.
   - Brief, no implementation details.
-- [ ] **Step 2: Issues.**
+- [x] **Step 2: Issues.**
   - `frame-rates-unverified.md`: the table now has the standard rates; still unverified against what Resolve really returns, and in particular for audio-only clips and for the project's `timelineFrameRate`.
   - `install-in-resolve-unverified.md`: replace its content with what's still unverified in Resolve: whether frames survive the OTIO import when the clip rate differs from the project rate; whether the UI Manager window works in the free build; whether `launchd` can read media in protected folders.
-- [ ] **Step 3: Run the suite and the linters.** Expected: pass, clean.
-- [ ] **Step 4: Commit** "README and issues for the sandboxed Resolve"
+- [x] **Step 3: Run the suite and the linters.** Expected: pass, clean.
+- [x] **Step 4: Commit** "README and issues for the sandboxed Resolve"
 
 ---
 
