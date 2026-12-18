@@ -1,7 +1,11 @@
 from pathlib import Path
 
 import pytest
+from analysis_builders import analysis, level
 from lupa.lua51 import LuaError, LuaRuntime
+
+from davinci_scripts.helper.markers import FPS_VALUES, plan_markers
+from davinci_scripts.helper.requests import parse_stem
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "resolve" / "Utility" / "Beat Markers.lua"
@@ -359,3 +363,30 @@ def test_unknown_index_on_timeline_userdata_is_survived(lua):
         return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))[1]
     """)
     assert out == "clip.wav: beat 1"
+
+
+@pytest.mark.parametrize("name", sorted(FPS_VALUES))
+def test_stem_parses_in_python_for_every_rate(lua, name):
+    stem = lua.eval(f'M.stem("ab", 2, "{name}", "100", "{name}")')
+    request = parse_stem(stem)
+    assert request.clip_rate == FPS_VALUES[name]
+    assert request.timeline_rate == FPS_VALUES[name]
+
+
+def test_color_for_accepts_every_planned_marker_name(lua):
+    result = analysis(
+        level("beat", [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]),
+        level("bar", [0.0, 2.0]),
+        level("half-phrase", [1.0]),
+        level("phrase", [3.0]),
+    )
+    markers = plan_markers(result, 24.0, 1000)
+    assert {marker.level for marker in markers} == {
+        "beat",
+        "bar",
+        "half-phrase",
+        "phrase",
+    }
+    color_for = lua.eval("M.color_for")
+    for marker in markers:
+        assert color_for(marker.name) == marker.color
