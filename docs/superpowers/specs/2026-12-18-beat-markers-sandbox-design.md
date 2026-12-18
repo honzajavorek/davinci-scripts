@@ -4,7 +4,13 @@ Revises `2026-12-17-beat-markers-design.md`. Intent, goals, marker levels, colou
 
 ## Why
 
-Found while checking the first design in Resolve (see `docs/issues/python-menu-scripts-need-studio.md`):
+Found while checking the first design in Resolve. Sources for the 21.1 change:
+
+- [Blackmagic forum: v21.1 Advanced scripting now requires DaVinci Resolve Studio](https://forum.blackmagicdesign.com/viewtopic.php?t=239905&p=1233667)
+- [davinci-resolve-mcp#203: Python scripts never list, a Lua canary works](https://github.com/samuelgursky/davinci-resolve-mcp/issues/203)
+- [DaVinci Resolve Club: what Free 21.1 still runs](https://davinciresolveclub.com/davinci-resolve-scripting-api/)
+
+What it means:
 
 - The free Resolve 21.1+ doesn't list Python scripts in *Workspace → Scripts*. Lua scripts still run.
 - Honza's Resolve is the free Mac App Store build (21.2.1), which is sandboxed. Homebrew has no cask for Resolve and Honza won't install it another way, so this build is the target.

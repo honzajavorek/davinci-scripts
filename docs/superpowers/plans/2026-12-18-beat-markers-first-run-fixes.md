@@ -1,6 +1,6 @@
 # Beat Markers: Fixes After the First Run in Resolve
 
-**Status:** Tasks 1–4 done and reviewed; Task 5 (check in Resolve, Honza) pending
+**Status:** Done, checked in Resolve
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -103,6 +103,8 @@
 
 ### Task 5: Check in Resolve (Honza)
 
-- [ ] `uv run davinci-scripts install`, drag the script again, restart Resolve. Login Items shows `davinci-scripts-helper`.
-- [ ] Run *Beat Markers* on `synth-8bar.wav`: a notification appears, and markers appear on the clip in the four colours.
-- [ ] Then continue with the remaining checks of the previous plan's Task 7.
+- [x] `uv run davinci-scripts install`, drag the script again, restart Resolve. Login Items shows `davinci-scripts-helper`.
+- [x] Run *Beat Markers* on `synth-8bar.wav`: a notification appears, and markers appear on the clip in the four colours.
+- [x] Then continue with the remaining checks of the previous plan's Task 7.
+
+Found in the check: markers go onto the Media Pool clip, so copies already on a timeline don't get them, while copies placed afterwards do (now in the README); beats ran on into a silent tail, fixed separately (no markers in silent or fading starts and ends). A 25 fps video clip in a 24 fps project got its markers at the right frames.

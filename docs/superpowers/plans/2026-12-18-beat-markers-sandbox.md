@@ -1,6 +1,6 @@
 # Beat Markers for the Sandboxed Resolve: Implementation Plan
 
-**Status:** Tasks 1–6 done and reviewed; Task 7 (check in Resolve, Honza) pending
+**Status:** Done. The first run in Resolve failed; the fixes are in `2026-12-18-beat-markers-first-run-fixes.md`, and Task 7's checks passed there
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -371,9 +371,9 @@ def test_temp_timeline_deleted_and_current_restored(): ...  # also when AddMarke
 
 **Implementer:** Honza, guided by the main session. Not for a subagent.
 
-- [ ] Run `uv run davinci-scripts install`, drag the script, restart Resolve.
-- [ ] In the test project, select `synth-8bar.wav` in the Media Pool and run *Beat Markers*: a window appears (or nothing does: then note it), and markers appear on the clip in the four colours, with bars every 4 beats and phrases every 8 bars.
-- [ ] Note the clip's `FPS`, `Frames` and the project's `timelineFrameRate`. They're visible in the request file names in `~/Library/Logs/davinci-scripts.log` or the result names.
-- [ ] Add a marker by hand, run the script again: the marker stays, nothing is duplicated.
-- [ ] Put the MP4 on a timeline on the Edit page, select it there, run the script: its Media Pool clip gets markers.
-- [ ] Then delete the test project, update this plan's status, the ledger and the issues, and move `.test-media/Probe.lua` and `HANDOUT.md` to the Trash.
+- [x] Run `uv run davinci-scripts install`, drag the script, restart Resolve.
+- [x] In the test project, select `synth-8bar.wav` in the Media Pool and run *Beat Markers*: a window appears (or nothing does: then note it), and markers appear on the clip in the four colours, with bars every 4 beats and phrases every 8 bars.
+- [x] Note the clip's `FPS`, `Frames` and the project's `timelineFrameRate`. They're visible in the request file names in `~/Library/Logs/davinci-scripts.log` or the result names.
+- [x] Add a marker by hand, run the script again: the marker stays, nothing is duplicated.
+- [x] Put the MP4 on a timeline on the Edit page, select it there, run the script: its Media Pool clip gets markers.
+- [x] Then delete the test project, update this plan's status, the ledger and the issues, and move `.test-media/Probe.lua` and `HANDOUT.md` to the Trash.
