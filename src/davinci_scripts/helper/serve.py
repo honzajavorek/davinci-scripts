@@ -6,6 +6,7 @@ import sys
 import time
 import traceback
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from davinci_scripts.beats.audio import AudioError
@@ -15,8 +16,8 @@ from davinci_scripts.helper.markers import (
     frames_from_timecode,
     plan_markers,
 )
-from davinci_scripts.helper.notify import message, show
-from davinci_scripts.helper.otio import ERROR, error_timeline, marker_timeline
+from davinci_scripts.helper.notify import failure, level_counts, message, show
+from davinci_scripts.helper.otio import error_timeline, marker_timeline
 from davinci_scripts.helper.requests import ClipInfo, Request, clip_info, parse_stem
 
 ROOT = Path.home() / "Movies" / ".davinci-scripts"
@@ -25,24 +26,43 @@ ROOT = Path.home() / "Movies" / ".davinci-scripts"
 FALLBACK_RATE = 24.0
 
 
+@dataclass(frozen=True)
+class Result:
+    """The OTIO timeline for a request and what to tell the user about it"""
+
+    timeline: dict
+    counts: dict[str, int] | None  # None when the request failed
+    text: str  # the analyser's summary, or the error message
+
+    def notice(self, name: str) -> tuple[str, str]:
+        if self.counts is None:
+            return failure(name, self.text)
+        return message(name, self.counts, self.text)
+
+
+def _failed(error: str, rate: float) -> Result:
+    return Result(error_timeline(error, rate), None, error)
+
+
 def result_for(
     request: Request, info: ClipInfo, analyse: Callable[[Path], dict]
-) -> dict:
-    """The OTIO timeline for a request: planned markers, or an error marker"""
+) -> Result:
+    """The result for a request: planned markers, or an error marker"""
     rate = request.timeline_rate
     try:
         frames = frames_from_timecode(info.duration_tc, request.clip_fps)
         analysis = analyse(info.path)
         markers = plan_markers(analysis, request.clip_rate, frames)
-        return marker_timeline(markers, analysis_note(analysis), frames, rate)
+        summary = analysis_note(analysis)
+        timeline = marker_timeline(markers, summary, frames, rate)
+        return Result(timeline, level_counts(markers), summary)
     except (ValueError, AudioError, CacheError, OSError) as error:
-        return error_timeline(str(error), rate)
+        return _failed(str(error), rate)
 
 
-def log_line(stem: str, timeline: dict) -> str:
+def log_line(stem: str, result: Result) -> str:
     """One line for the log: the request name, which carries the clip and project rates, and its outcome"""
-    names = [marker["name"] for marker in timeline["tracks"]["markers"]]
-    return f"{stem}: {'error' if ERROR in names else 'result'}"
+    return f"{stem}: {'error' if result.counts is None else 'result'}"
 
 
 def _write_result(results: Path, stem: str, timeline: dict) -> None:
@@ -52,30 +72,32 @@ def _write_result(results: Path, stem: str, timeline: dict) -> None:
     os.replace(temporary, final)
 
 
-def _timeline_for(path: Path, analyse: Callable[[Path], dict]) -> tuple[dict, str]:
-    """The result timeline for a request file and the name to show for it"""
+def _result_for_file(path: Path, analyse: Callable[[Path], dict]) -> tuple[Result, str]:
+    """The result for a request file and the name to show for it"""
     try:
         request = parse_stem(path.stem)
     except ValueError as error:
-        return error_timeline(str(error), FALLBACK_RATE), path.stem
+        return _failed(str(error), FALLBACK_RATE), path.stem
     rate = request.timeline_rate
     try:
         info = clip_info(path.read_bytes())
     except ValueError as error:
-        return error_timeline(str(error), rate), path.stem
+        return _failed(str(error), rate), path.stem
+    except FileNotFoundError:
+        raise  # another instance took the request, and its result must stay
     except Exception as error:  # noqa: BLE001 - one request must not block the others
         traceback.print_exc(file=sys.stderr)
-        return error_timeline(f"{type(error).__name__}: {error}", rate), path.stem
+        return _failed(f"{type(error).__name__}: {error}", rate), path.stem
     try:
         return result_for(request, info, analyse), info.path.name
     except Exception as error:  # noqa: BLE001 - one request must not block the others
         traceback.print_exc(file=sys.stderr)
-        return error_timeline(f"{type(error).__name__}: {error}", rate), info.path.name
+        return _failed(f"{type(error).__name__}: {error}", rate), info.path.name
 
 
-def _notify(notify: Callable[[str, str], None], name: str, timeline: dict) -> None:
+def _notify(notify: Callable[[str, str], None], title: str, body: str) -> None:
     try:
-        notify(*message(name, timeline))
+        notify(title, body)
     except Exception:  # noqa: BLE001 - the result is already written
         traceback.print_exc(file=sys.stderr)
 
@@ -88,17 +110,16 @@ def _handle(
 ) -> bool:
     name = path.stem
     try:
-        timeline, name = _timeline_for(path, analyse)
-        _write_result(results, path.stem, timeline)
+        result, name = _result_for_file(path, analyse)
+        _write_result(results, path.stem, result.timeline)
         path.unlink()
-        print(log_line(path.stem, timeline), flush=True)
-        _notify(notify, name, timeline)
+        print(log_line(path.stem, result), flush=True)
+        _notify(notify, *result.notice(name))
     except FileNotFoundError:
         return False  # another instance took it
     except Exception as error:  # noqa: BLE001 - never leave a poison request behind
         traceback.print_exc(file=sys.stderr)
-        failure = error_timeline(f"{type(error).__name__}: {error}", FALLBACK_RATE)
-        _notify(notify, name, failure)
+        _notify(notify, *failure(name, f"{type(error).__name__}: {error}"))
         failed = path.parent / "failed"
         failed.mkdir(exist_ok=True)
         os.replace(path, failed / path.name)

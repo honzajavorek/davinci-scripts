@@ -353,3 +353,27 @@ def test_poison_request_is_notified(tmp_path, monkeypatch):
     run(tmp_path, clock=clock, notify=notify)
     assert notify.shown == [("Beat Markers failed: song.wav", "OSError: disk full")]
     assert (tmp_path / "requests" / "failed" / f"{STEM}.csv").exists()
+
+
+def test_request_taken_by_another_instance_leaves_its_result_alone(
+    tmp_path, monkeypatch
+):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+    other = tmp_path / "results" / f"{STEM}.otio"
+    other.parent.mkdir(parents=True)
+    other.write_text("other instance")
+    real = type(other).read_bytes
+
+    def read_bytes(self):
+        if self.suffix == ".csv":
+            self.unlink()  # the other instance took it
+            raise FileNotFoundError(self)
+        return real(self)
+
+    monkeypatch.setattr(type(other), "read_bytes", read_bytes)
+    notify = Notifications()
+    handled, _ = run(tmp_path, clock=clock, notify=notify)
+    assert handled == 0
+    assert other.read_text() == "other instance"
+    assert notify.shown == []
