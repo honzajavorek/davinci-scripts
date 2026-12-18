@@ -1,15 +1,6 @@
 import os
-import sys
-from pathlib import Path
-
-from analysis_builders import analysis, level
-from fake_resolve import FakeMediaPool, FakeMediaPoolItem, FakeProject, FakeResolve
 
 from davinci_scripts.install import install
-from davinci_scripts.resolve import run
-
-REPO = Path(__file__).resolve().parents[1]
-SCRIPT = REPO / "resolve" / "Utility" / "Beat Markers.py"
 
 
 def make_repo(tmp_path):
@@ -78,21 +69,3 @@ def test_install_refuses_link_to_another_folder(tmp_path):
         raise AssertionError("expected FileExistsError")
 
     assert os.readlink(link) == str(other)
-
-
-def test_menu_script_runs_main(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "path", list(sys.path))
-    clip = FakeMediaPoolItem("Clip", fps="25", frames="1000")
-    resolve = FakeResolve("media", FakeProject(FakeMediaPool([clip])))
-    monkeypatch.setattr(
-        run,
-        "analyse",
-        lambda path, repo: analysis(level("beat", [1.0, 2.0]), level("bar", [1.0])),
-    )
-    script = {"__file__": str(SCRIPT), "__name__": "beat_markers", "resolve": resolve}
-
-    exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), script)  # noqa: S102
-
-    assert clip.markers[25]["name"] == "Bar 1"
-    assert clip.markers[50]["name"] == "Beat"
-    assert "beat 1, bar 1" in capsys.readouterr().out

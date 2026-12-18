@@ -1,4 +1,4 @@
-"""Plan the Resolve markers of a clip from its analysis; pure, no Resolve calls"""
+"""Plan the Resolve markers of a clip from its analysis; pure, no I/O"""
 
 from dataclasses import dataclass
 
@@ -9,10 +9,29 @@ COLORS = {"beat": "Cream", "bar": "Sky", "half-phrase": "Yellow", "phrase": "Red
 # Highest priority first: where levels share a frame, the first one wins
 PRIORITY = ("phrase", "half-phrase", "bar", "beat")
 
-# Display order in the summary line
-SUMMARY_ORDER = ("beat", "bar", "half-phrase", "phrase")
-
-FPS_VALUES = {"25": 25.0, "23.976": 24000 / 1001, "29.97 DF": 30000 / 1001}
+# Resolve's FPS strings; fractional rates are n * 1000 / 1001
+FPS_VALUES = {
+    "16": 16.0,
+    "18": 18.0,
+    "23.976": 24000 / 1001,
+    "24": 24.0,
+    "25": 25.0,
+    "29.97": 30000 / 1001,
+    "29.97 DF": 30000 / 1001,
+    "30": 30.0,
+    "47.952": 48000 / 1001,
+    "48": 48.0,
+    "50": 50.0,
+    "59.94": 60000 / 1001,
+    "59.94 DF": 60000 / 1001,
+    "60": 60.0,
+    "72": 72.0,
+    "95.904": 96000 / 1001,
+    "96": 96.0,
+    "100": 100.0,
+    "119.88": 120000 / 1001,
+    "120": 120.0,
+}
 
 
 @dataclass(frozen=True)
@@ -66,19 +85,6 @@ def plan_markers(analysis: dict, fps: float, frames: int) -> list[Marker]:
     return [chosen[frame] for frame in sorted(chosen)]
 
 
-def pick_clips(page: str, timeline_items: list, pool_items: list) -> list:
-    """The clips to mark: the timeline selection on Edit or Cut, else the pool selection"""
-    if page in ("edit", "cut") and timeline_items:
-        clips = [item.GetMediaPoolItem() for item in timeline_items]
-    else:
-        clips = pool_items
-    result = []
-    for clip in clips:
-        if clip is not None and clip not in result:
-            result.append(clip)
-    return result
-
-
 def _clock(seconds: float) -> str:
     whole = int(seconds)
     return f"{whole // 60}:{whole % 60:02d}"
@@ -95,18 +101,9 @@ def _skipped_spans(analysis: dict) -> list[str]:
     return result
 
 
-def summary_line(name: str, analysis: dict, added: dict, skipped_foreign: int) -> str:
-    """One line per clip for the log"""
-    counts = ", ".join(
-        f"{level} {added[level]}" for level in SUMMARY_ORDER if added.get(level)
-    )
+def analysis_note(analysis: dict) -> str:
+    """The bars part of a clip's summary: the meter and the skipped spans"""
     if analysis["meter"] is None:
-        bars = "no bars found"
-    else:
-        skipped = ", ".join(_skipped_spans(analysis)) or "none"
-        bars = f"meter {analysis['meter']}; skipped {skipped}"
-    plural = "" if skipped_foreign == 1 else "s"
-    return (
-        f"{name}: {counts or 'no markers'}; {bars}; "
-        f"{skipped_foreign} foreign marker{plural} skipped"
-    )
+        return "no bars found"
+    skipped = ", ".join(_skipped_spans(analysis)) or "none"
+    return f"meter {analysis['meter']}; skipped {skipped}"
