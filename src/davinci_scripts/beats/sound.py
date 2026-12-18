@@ -8,7 +8,7 @@ from davinci_scripts.beats.detect import Detection
 WINDOW = 0.1  # seconds
 REFERENCE_PERCENTILE = 95
 QUIET_DB = -30  # below this, relative to the reference level, a window is quiet
-EDGE = 0.05  # seconds a beat may precede the sound, or must precede its end
+EDGE = 0.05  # tolerance in seconds at each edge of the sounding span
 
 
 def _window_rms(signal: np.ndarray, size: int) -> np.ndarray:
@@ -24,7 +24,8 @@ def sounding_span(signal: np.ndarray, sr: int) -> Span:
         raise ValueError("The clip is silent")
     size = round(WINDOW * sr)
     rms = _window_rms(signal, size)
-    reference = float(np.percentile(rms, REFERENCE_PERCENTILE))
+    # a sound under 5 % of the clip has no level at the percentile
+    reference = float(np.percentile(rms, REFERENCE_PERCENTILE)) or float(rms.max())
     if reference == 0.0:
         raise ValueError("The clip is silent")
     sounding = np.flatnonzero(rms >= reference * 10 ** (QUIET_DB / 20))

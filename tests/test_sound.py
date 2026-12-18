@@ -82,3 +82,8 @@ def test_trim_nothing_inside_gives_empty_detection():
     trimmed = trim_detection(detection([0.5], [0.5]), (2.0, 3.0))
     assert trimmed.beats.tolist() == []
     assert trimmed.downbeats.tolist() == []
+
+
+def test_span_of_mostly_silent_clip_covers_the_short_sound():
+    signal = np.concatenate([silence(30), tone(2), silence(28)])
+    assert sounding_span(signal, SR) == pytest.approx((30.0, 32.0))
