@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-from synth import synth_noise, write_wav
+from synth import synth_noise, synth_song, write_wav
 
 from davinci_scripts.beats.analysis import analyze_file, build_analysis
 from davinci_scripts.beats.audio import SAMPLE_RATE
@@ -77,6 +77,23 @@ def test_analyze_noise_gives_no_bars(detector, tmp_path):
     assert levels["bar"]["times"] == []
     assert levels["half-phrase"]["times"] == []
     assert levels["phrase"]["times"] == []
+    assert levels["bar"]["skipped"] != []
+
+
+def test_analyze_song_with_odd_bar_skips_bars_only_near_it(detector, tmp_path):
+    song = synth_song(bars=48, section_bars=8, odd_bars={20: 2})
+    path = tmp_path / "song.wav"
+    write_wav(path, song.signal, song.sr)
+    analysis = analyze_file(path, detector)
+    levels = {level["level"]: level for level in analysis["levels"]}
+    assert levels["phrase"]["times"] != []
+    odd = song.downbeats[20]
+    skipped = levels["bar"]["skipped"]
+    assert skipped != []
+    tail = analysis["duration"] - 4  # the song's last bar is cut short
+    assert all(
+        abs(span["start"] - odd) < 10 or span["start"] > tail for span in skipped
+    )
 
 
 def test_build_analysis_without_meter_or_bars():

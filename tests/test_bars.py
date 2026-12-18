@@ -109,7 +109,7 @@ def test_one_beat_per_bar_has_no_confident_bars():
     beats = downbeats = np.arange(0.0, 5.0, 0.5)  # every beat is a downbeat
     act = _spikes(np.round(downbeats * FPS).astype(int))
     bars = confident_bars(beats, downbeats, act, FPS)
-    assert bars.meter == 1
+    assert bars.meter is None
     assert not bars.confident.any()
     assert bars.confidence == 0.0
     assert bars.skipped == [(0.0, 5.0)]

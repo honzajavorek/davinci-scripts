@@ -104,7 +104,7 @@ def confident_bars(
     return Bars(
         starts,
         confident,
-        int(meter),
+        int(meter) if meter >= MIN_METER else None,
         _merge_skipped(starts, ends, confident),
         float(confident.mean()),
     )
