@@ -19,9 +19,9 @@ Found while checking the first design in Resolve (see `docs/issues/python-menu-s
 The analyser can't run inside Resolve, so the work is split in two, and the two halves talk through files in `~/Movies/.davinci-scripts/`:
 
 1. **Menu script** `resolve/Utility/Beat Markers.lua` (Lua 5.1, Resolve API only):
-   1. Picks the clips as before: the timeline selection on the Edit or Cut page, otherwise the Media Pool selection. Duplicates are dropped by `GetUniqueId()`. If nothing is selected, it says so and stops.
+   1. Picks the clips as before: the timeline selection on the Edit or Cut page, otherwise the Media Pool selection. Duplicates are dropped by `GetUniqueId()`. If nothing is selected, it prints a line and stops (nobody sees it, see `docs/issues/script-failures-are-invisible.md`).
    2. For each clip with a file path, it writes a request: `ExportMetadata` of that one clip to `requests/<stem>.csv`. The stem carries what the helper needs and the CSV doesn't hold: a run id, the clip's index, the clip's `FPS` and the project's `timelineFrameRate`. Example: `3f2a…__1__29.97-DF__24.csv`. The frame count comes from the CSV's `Duration TC`. Spaces in frame rates become `-`.
-   3. It waits for `results/<stem>.otio` for every request (polling with `bmd.wait`). The wait times out after 10 minutes, because the first run downloads the model. On a timeout it tells Honza that the helper isn't answering, and how to check it.
+   3. It waits for `results/<stem>.otio` for every request (polling with `bmd.wait`). The wait times out after 10 minutes, because the first run downloads the model. On a timeout it prints that the helper isn't answering (nobody sees it).
    4. For each result, it imports the OTIO as a temporary timeline, reads its markers, deletes the timeline, and applies the markers to the clip. It removes its own earlier markers (`customData` = `davinci-scripts:beats`) and skips frames that hold a marker of Honza's. The colour comes from the marker's name (`Beat` Cream, `Bar …` Sky, `4 bars` Yellow, `Phrase …` Red).
    5. It `print`s one line per clip. The free Resolve can't show script text, so the helper shows the notification with the marker counts per level and the analyser's note (meter, skipped stretches).
 
@@ -45,7 +45,7 @@ The analyser package (`davinci_scripts.beats`) and the marker planning stay. The
 
 - Python: pytest as before. The stem and CSV parsing, the OTIO building and the request handling are tested with temporary folders, and `serve` with a fake analyser.
 - Lua: pytest runs the script with `lupa`'s Lua 5.1 runtime, against fake Resolve objects written in Lua. The script only calls `main` when it isn't loaded by the tests. The tests cover picking the clips, the request stem, the colours by name, replacing only its own markers, skipping Honza's markers, the error and summary markers, and the timeout.
-- In Resolve, only Honza can run it. A short checklist in the plan covers what tests can't: the window or `print`, the real `FPS` strings, frame numbers surviving the import when the clip rate differs from the project rate, `launchd` firing, and markers on an audio clip and on a video clip.
+- In Resolve, only Honza can run it. A short checklist in the plan covers what tests can't: the real `FPS` strings, frame numbers surviving the import when the clip rate differs from the project rate, `launchd` firing, and markers on an audio clip and on a video clip.
 
 ## Open risks
 
