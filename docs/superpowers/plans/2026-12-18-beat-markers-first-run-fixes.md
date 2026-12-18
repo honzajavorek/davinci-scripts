@@ -1,6 +1,6 @@
 # Beat Markers: Fixes After the First Run in Resolve
 
-**Status:** Not started
+**Status:** Tasks 1–4 done and reviewed; Task 5 (check in Resolve, Honza) pending
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -51,7 +51,7 @@
   - On an error, the title is `Beat Markers failed: <file name>`, and the body is the error text.
   - `show(title, body, run=subprocess.run) -> None` runs `osascript -e 'display notification <body> with title <title>'`, quoting both as AppleScript strings with backslash and double quote escaped.
 - `serve` shows one notification per handled request, after writing the result. A failing `show` is logged to stderr and doesn't stop anything. The file name comes from the CSV, or the stem when the CSV didn't parse.
-- [ ] Failing tests first (including Review Focus 2–4), then the implementation; full suite and ruff; commit "Helper: frames from Duration TC, hidden shared folder, notifications".
+- [x] Failing tests first (including Review Focus 2–4), then the implementation; full suite and ruff; commit "Helper: frames from Duration TC, hidden shared folder, notifications".
 
 ### Task 2: Lua script: ignore extra keys, new stem, no window
 
@@ -65,7 +65,7 @@
 - `M.ROOT_SUFFIX = "/Movies/.davinci-scripts/"`. The cross-language test against `serve.ROOT` stays.
 - `main` doesn't open a window and doesn't use `fu.UIManager` or `bmd.UIDispatcher`. It `print`s its lines, which is harmless where it isn't shown. The helper's notification is what Honza sees. A clip's apply-side outcome (markers skipped because Honza's own are there, import failures) is printed only.
 - Update the cross-language tests in `test_lua_script.py` (stem round trip, `color_for`) to the new stem.
-- [ ] Failing tests first (Review Focus 1), then the implementation; full suite and ruff; commit "Lua script: ignore Resolve's __flags, stem without frames, no window".
+- [x] Failing tests first (Review Focus 1), then the implementation; full suite and ruff; commit "Lua script: ignore Resolve's __flags, stem without frames, no window".
 
 ### Task 3: Install: a named launcher, the hidden folder
 
@@ -78,7 +78,7 @@
 - The copied Lua script and the folders go to `~/Movies/.davinci-scripts/`, through `ROOT`.
 - `install` also moves the folder left behind by the previous install, `~/Movies/davinci-scripts`, to the Trash with `/usr/bin/trash`, if it holds nothing but `Beat Markers.lua`, `requests/` and `results/`. Otherwise it leaves it and says so in a line.
 - Tests: the plist, that the launcher script is executable and runs `uv` with the repo (check its text), and the old-folder handling (both cases), using a recording fake `run`.
-- [ ] Failing tests first, then the implementation; full suite and ruff; commit "Install: named launcher for the helper, hidden shared folder".
+- [x] Failing tests first, then the implementation; full suite and ruff; commit "Install: named launcher for the helper, hidden shared folder".
 
 ### Task 4: README, spec, issues
 
@@ -99,7 +99,7 @@
 - Issues:
   - `frame-rates-unverified.md`: `24` is now seen for an audio clip and the project. Keep the rest.
   - `install-in-resolve-unverified.md`: drop the `HOME` bullet, which is verified now, and the UI Manager bullet, which is answered: it's blocked. Keep the rest.
-- [ ] Commit "README: notifications, hidden folder, why it works this way".
+- [x] Commit "README: notifications, hidden folder, why it works this way".
 
 ### Task 5: Check in Resolve (Honza)
 
