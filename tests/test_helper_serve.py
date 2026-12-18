@@ -97,6 +97,25 @@ def test_serve_writes_error_timeline(tmp_path):
     assert markers[0]["metadata"]["Resolve_OTIO"]["Note"] == "no audio stream"
 
 
+def test_serve_logs_one_line_per_request(tmp_path, capsys):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+    bad = "run1__2__29.97-DF__100__59.94-DF"
+    write_request(tmp_path, stem=bad, mtime=clock() - 10)
+
+    calls = []
+
+    def analyse(path):
+        calls.append(path)
+        if len(calls) > 1:
+            raise AudioError("no audio stream")
+        return fake_analysis(path)
+
+    run(tmp_path, analyse=analyse, clock=clock)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [f"{STEM}: result", f"{bad}: error"]
+
+
 def test_serve_bad_csv_gets_error_result(tmp_path):
     clock = Clock()
     path = write_request(tmp_path)

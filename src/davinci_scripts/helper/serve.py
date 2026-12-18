@@ -11,7 +11,7 @@ from pathlib import Path
 from davinci_scripts.beats.audio import AudioError
 from davinci_scripts.beats.cache import CacheError
 from davinci_scripts.helper.markers import analysis_note, plan_markers
-from davinci_scripts.helper.otio import error_timeline, marker_timeline
+from davinci_scripts.helper.otio import ERROR, error_timeline, marker_timeline
 from davinci_scripts.helper.requests import Request, media_path, parse_stem
 
 ROOT = Path.home() / "Movies" / "davinci-scripts"
@@ -31,6 +31,12 @@ def result_for(
         return marker_timeline(markers, analysis_note(analysis), request.frames, rate)
     except (ValueError, AudioError, CacheError, OSError) as error:
         return error_timeline(str(error), rate)
+
+
+def log_line(stem: str, timeline: dict) -> str:
+    """One line for the log: the request name, which carries the clip and project rates, and its outcome"""
+    names = [marker["name"] for marker in timeline["tracks"]["markers"]]
+    return f"{stem}: {'error' if ERROR in names else 'result'}"
 
 
 def _write_result(results: Path, stem: str, timeline: dict) -> None:
@@ -55,8 +61,10 @@ def _timeline_for(path: Path, analyse: Callable[[Path], dict]) -> dict:
 
 def _handle(path: Path, results: Path, analyse: Callable[[Path], dict]) -> bool:
     try:
-        _write_result(results, path.stem, _timeline_for(path, analyse))
+        timeline = _timeline_for(path, analyse)
+        _write_result(results, path.stem, timeline)
         path.unlink()
+        print(log_line(path.stem, timeline), flush=True)
     except FileNotFoundError:
         return False  # another instance took it
     except Exception:  # noqa: BLE001 - never leave a poison request behind
