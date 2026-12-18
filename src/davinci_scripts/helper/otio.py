@@ -5,7 +5,6 @@ from davinci_scripts.helper.markers import Marker
 SUMMARY = "davinci-scripts:summary"
 ERROR = "davinci-scripts:error"
 
-# Resolve's own export uses one colour for every marker of a result timeline
 MARKER_COLOR = "RED"
 
 
@@ -30,29 +29,42 @@ def _marker(frame: int, name: str, note: str, rate: float) -> dict:
 def _timeline(markers: list[dict], gap: int, rate: float) -> dict:
     return {
         "OTIO_SCHEMA": "Timeline.1",
-        "name": "davinci-scripts",
+        "metadata": {"Resolve_OTIO": {"Resolve OTIO Meta Version": "1.0"}},
+        "name": "",
         "global_start_time": _rational(3600 * round(rate), rate),
-        "metadata": {},
         "tracks": {
             "OTIO_SCHEMA": "Stack.1",
+            "metadata": {},
             "name": "",
+            "source_range": None,
+            "effects": [],
             "markers": markers,
+            "enabled": True,
             "children": [
                 {
                     "OTIO_SCHEMA": "Track.1",
+                    "metadata": {"Resolve_OTIO": {"Locked": False}},
                     "name": "Video 1",
-                    "kind": "Video",
+                    "source_range": None,
+                    "effects": [],
+                    "markers": [],
+                    "enabled": True,
                     "children": [
                         {
                             "OTIO_SCHEMA": "Gap.1",
+                            "metadata": {},
                             "name": "",
                             "source_range": {
                                 "OTIO_SCHEMA": "TimeRange.1",
-                                "start_time": _rational(0, rate),
                                 "duration": _rational(gap, rate),
+                                "start_time": _rational(0, rate),
                             },
+                            "effects": [],
+                            "markers": [],
+                            "enabled": True,
                         }
                     ],
+                    "kind": "Video",
                 }
             ],
         },
