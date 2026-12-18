@@ -4,6 +4,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 from davinci_scripts.helper.serve import ROOT
@@ -82,7 +83,7 @@ def report_lines(
     plist: Path,
     removed: list[Path],
     opened: bool,
-    old_folder_notes: list[str] = (),
+    old_folder_notes: Sequence[str] = (),
 ) -> list[str]:
     """The lines to print after an install"""
     lines = [
