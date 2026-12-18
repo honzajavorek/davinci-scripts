@@ -2,7 +2,9 @@
 
 import json
 import os
+import sys
 import time
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from davinci_scripts.helper.requests import Request, media_path, parse_stem
 
 ROOT = Path.home() / "Movies" / "davinci-scripts"
 
-# Only so that an error message can still reach the user when the rate is what failed
+# Only for a request whose name doesn't parse, so that the error can still reach the user
 FALLBACK_RATE = 24.0
 
 
@@ -22,10 +24,7 @@ def result_for(
     request: Request, csv_bytes: bytes, analyse: Callable[[Path], dict]
 ) -> dict:
     """The OTIO timeline for a request: planned markers, or an error marker"""
-    try:
-        rate = parse_fps(request.timeline_fps)
-    except ValueError as error:
-        return error_timeline(str(error), FALLBACK_RATE)
+    rate = parse_fps(request.timeline_fps)
     try:
         analysis = analyse(media_path(csv_bytes))
         markers = plan_markers(analysis, parse_fps(request.clip_fps), request.frames)
@@ -41,21 +40,63 @@ def _write_result(results: Path, stem: str, timeline: dict) -> None:
     os.replace(temporary, final)
 
 
-def _handle(path: Path, results: Path, analyse: Callable[[Path], dict]) -> None:
+def _timeline_for(path: Path, analyse: Callable[[Path], dict]) -> dict:
     try:
         request = parse_stem(path.stem)
     except ValueError as error:
-        timeline = error_timeline(str(error), FALLBACK_RATE)
-    else:
-        timeline = result_for(request, path.read_bytes(), analyse)
-    _write_result(results, path.stem, timeline)
-    path.unlink()
+        return error_timeline(str(error), FALLBACK_RATE)
+    try:
+        return result_for(request, path.read_bytes(), analyse)
+    except Exception as error:  # noqa: BLE001 - one request must not block the others
+        traceback.print_exc(file=sys.stderr)
+        rate = parse_fps(request.timeline_fps)
+        return error_timeline(f"{type(error).__name__}: {error}", rate)
+
+
+def _handle(path: Path, results: Path, analyse: Callable[[Path], dict]) -> bool:
+    try:
+        _write_result(results, path.stem, _timeline_for(path, analyse))
+        path.unlink()
+    except FileNotFoundError:
+        return False  # another instance took it
+    except Exception:  # noqa: BLE001 - never leave a poison request behind
+        traceback.print_exc(file=sys.stderr)
+        failed = path.parent / "failed"
+        failed.mkdir(exist_ok=True)
+        os.replace(path, failed / path.name)
+        return False
+    return True
 
 
 def _delete_old_results(results: Path, now: float, keep: float) -> None:
-    for path in results.glob("*.otio"):
-        if now - path.stat().st_mtime > keep:
-            path.unlink()
+    for pattern in ("*.otio", "*.otio.tmp"):
+        for path in results.glob(pattern):
+            try:
+                if now - path.stat().st_mtime > keep:
+                    path.unlink()
+            except FileNotFoundError:
+                pass
+
+
+def _age(path: Path, now: float) -> float | None:
+    try:
+        return now - path.stat().st_mtime
+    except FileNotFoundError:
+        return None
+
+
+def _pass(pending, results, analyse, clock, settle) -> tuple[int, bool]:
+    handled = 0
+    waiting = False
+    for path in pending:
+        age = _age(path, clock())
+        if age is None:
+            continue
+        if age >= settle:
+            handled += _handle(path, results, analyse)
+        else:
+            waiting = True
+    return handled, waiting
 
 
 def serve(
@@ -78,12 +119,7 @@ def serve(
         pending = sorted(requests.glob("*.csv"))
         if not pending:
             return handled
-        waiting = False
-        for path in pending:
-            if clock() - path.stat().st_mtime >= settle:
-                _handle(path, results, analyse)
-                handled += 1
-            else:
-                waiting = True
+        done, waiting = _pass(pending, results, analyse, clock, settle)
+        handled += done
         if waiting:
             sleep(poll)

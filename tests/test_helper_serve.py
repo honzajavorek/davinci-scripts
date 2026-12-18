@@ -144,3 +144,69 @@ def test_serve_with_no_requests_returns_zero(tmp_path):
     assert handled == 0
     assert (tmp_path / "requests").is_dir()
     assert (tmp_path / "results").is_dir()
+
+
+def test_serve_unexpected_error_does_not_block_others(tmp_path, capsys):
+    clock = Clock()
+    write_request(tmp_path, "run1__1__24__100__24", mtime=clock() - 10)
+    write_request(tmp_path, "run1__2__24__100__24", mtime=clock() - 10)
+
+    def analyse(path):
+        if not hasattr(analyse, "called"):
+            analyse.called = True
+            raise RuntimeError("boom")
+        return fake_analysis(path)
+
+    handled, _ = run(tmp_path, analyse=analyse, clock=clock)
+    assert handled == 2
+    assert list((tmp_path / "requests").glob("*.csv")) == []
+    first = markers_of(tmp_path / "results" / "run1__1__24__100__24.otio")
+    assert first[0]["name"] == ERROR
+    assert "RuntimeError: boom" in first[0]["metadata"]["Resolve_OTIO"]["Note"]
+    assert "Traceback" in capsys.readouterr().err
+    second = markers_of(tmp_path / "results" / "run1__2__24__100__24.otio")
+    assert second[-1]["name"] == SUMMARY
+
+
+def test_serve_moves_request_aside_when_result_cannot_be_written(tmp_path, monkeypatch):
+    from davinci_scripts.helper import serve as module
+
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+
+    def broken(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(module, "_write_result", broken)
+    handled, _ = run(tmp_path, clock=clock)
+    assert handled == 0
+    assert (tmp_path / "requests" / "failed" / f"{STEM}.csv").exists()
+    assert list((tmp_path / "requests").glob("*.csv")) == []
+
+
+def test_serve_skips_request_that_vanishes(tmp_path, monkeypatch):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+    gone = write_request(tmp_path, "run1__2__24__100__24", mtime=clock() - 10)
+    real_glob = type(gone.parent).glob
+
+    def glob(self, pattern):
+        found = list(real_glob(self, pattern))
+        if pattern == "*.csv":
+            gone.unlink(missing_ok=True)
+        return found
+
+    monkeypatch.setattr(type(gone.parent), "glob", glob)
+    handled, _ = run(tmp_path, clock=clock)
+    assert handled == 1
+
+
+def test_serve_deletes_old_tmp_files(tmp_path):
+    clock = Clock()
+    results = tmp_path / "results"
+    results.mkdir()
+    stale = results / "x.otio.tmp"
+    stale.write_text("{")
+    os.utime(stale, (clock() - 100, clock() - 100))
+    run(tmp_path, clock=clock, keep=50.0)
+    assert not stale.exists()
