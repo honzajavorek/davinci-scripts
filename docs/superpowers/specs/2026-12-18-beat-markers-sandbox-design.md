@@ -20,10 +20,10 @@ The analyser can't run inside Resolve, so the work is split in two, and the two 
 
 1. **Menu script** `resolve/Utility/Beat Markers.lua` (Lua 5.1, Resolve API only):
    1. Picks the clips as before: the timeline selection on the Edit or Cut page, otherwise the Media Pool selection. Duplicates are dropped by `GetUniqueId()`. If nothing is selected, it says so and stops.
-   2. For each clip with a file path, it writes a request: `ExportMetadata` of that one clip to `requests/<stem>.csv`. The stem carries what the helper needs and the CSV doesn't hold: a run id, the clip's index, the clip's `FPS` and `Frames`, and the project's `timelineFrameRate`. Example: `3f2a…__1__29.97-DF__2352__24.csv`. Spaces in frame rates become `-`.
+   2. For each clip with a file path, it writes a request: `ExportMetadata` of that one clip to `requests/<stem>.csv`. The stem carries what the helper needs and the CSV doesn't hold: a run id, the clip's index, the clip's `FPS` and the project's `timelineFrameRate`. Example: `3f2a…__1__29.97-DF__24.csv`. The frame count comes from the CSV's `Duration TC`. Spaces in frame rates become `-`.
    3. It waits for `results/<stem>.otio` for every request (polling with `bmd.wait`). The wait times out after 10 minutes, because the first run downloads the model. On a timeout it tells Honza that the helper isn't answering, and how to check it.
    4. For each result, it imports the OTIO as a temporary timeline, reads its markers, deletes the timeline, and applies the markers to the clip. It removes its own earlier markers (`customData` = `davinci-scripts:beats`) and skips frames that hold a marker of Honza's. The colour comes from the marker's name (`Beat` Cream, `Bar …` Sky, `4 bars` Yellow, `Phrase …` Red).
-   5. It shows one summary line per clip: markers per level, the analyser's note (meter, skipped stretches), and Honza's markers that were skipped. It uses a small window through Resolve's UI Manager if the free build allows that, otherwise `print`.
+   5. It `print`s one line per clip. The free Resolve can't show script text, so the helper shows the notification with the marker counts per level and the analyser's note (meter, skipped stretches).
 
 2. **Helper**, `davinci-scripts serve`, run by a `launchd` agent that watches `~/Movies/.davinci-scripts/requests/`:
    1. For each request (skipping files changed in the last second, which may still be written), it parses the stem and the CSV strictly.
@@ -67,5 +67,6 @@ Changes made:
 - The Lua script reads only numeric keys of Resolve's tables, opens no window and only prints.
 - The request stem drops the frame count: `<run>__<index>__<clip_fps>__<timeline_fps>`. The helper takes the frame count from `Duration TC` in the CSV (drop-frame aware).
 - The helper shows one macOS notification per clip: the marker counts and summary, or the error. The result is written first, and a failing notification is only logged.
+- The count of Honza's own markers that were skipped is only printed, so he no longer sees it.
 - The shared folder is the hidden `~/Movies/.davinci-scripts`. Install trashes the old `~/Movies/davinci-scripts` when it holds only our files.
 - The launchd agent runs `bin/davinci-scripts-helper`, so Login Items shows `davinci-scripts-helper` instead of `uv`.

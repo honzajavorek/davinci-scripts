@@ -38,7 +38,7 @@ After updating the repo, run `uv run davinci-scripts install` again and drag the
 
 Select the clips in the timeline (Edit or Cut page), or in the Media Pool if nothing is selected in the timeline, then choose *Workspace → Scripts → Beat Markers*.
 
-Nothing shows inside Resolve. For each clip, the helper shows a macOS notification: the number of markers per level and a note on any skipped stretches, or what went wrong. If none appear, check that notifications are allowed in *System Settings → Notifications*.
+Nothing shows inside Resolve. For each clip, the helper shows a macOS notification: the number of markers per level and a note on any skipped stretches, or what went wrong. The notifications come from *Script Editor*. If none appear, allow it in *System Settings → Notifications* (it may be listed only after the first notification) and turn Focus off. If nothing happens at all, check that clips are selected and that `davinci-scripts-helper` is enabled in *Login Items*.
 
 ## Why it works this way
 
