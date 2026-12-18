@@ -17,7 +17,7 @@ Running the script again replaces its own markers and leaves the markers you add
 
 The first run downloads the beat-detection model (a few hundred MB). It can take a few minutes, and Resolve may not respond meanwhile.
 
-The working files are kept in `~/Movies/davinci-scripts`.
+The working files are kept in `~/Movies/.davinci-scripts` (hidden).
 
 ## Install
 

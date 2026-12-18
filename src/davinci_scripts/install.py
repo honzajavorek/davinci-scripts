@@ -9,7 +9,6 @@ from pathlib import Path
 from davinci_scripts.helper.serve import ROOT
 
 LABEL = "davinci-scripts.serve"
-UV = "/opt/homebrew/bin/uv"
 LOG = Path.home() / "Library/Logs/davinci-scripts.log"
 AGENTS = Path.home() / "Library/LaunchAgents"
 RESOLVE_SCRIPTS = (
@@ -23,6 +22,9 @@ OLD_SCRIPTS = (
 )
 OLD_NAMES = ("davinci-scripts", "Beat Markers.py")
 LUA_NAME = "Beat Markers.lua"
+LAUNCHER = "davinci-scripts-helper"
+OLD_FOLDER = Path.home() / "Movies" / "davinci-scripts"
+OLD_FOLDER_CONTENT = {LUA_NAME, "requests", "results"}
 
 MANUAL_STEP = (
     "In the Finder windows, Option-drag Beat Markers.lua into the Utility folder "
@@ -34,14 +36,7 @@ def agent_plist(repo: Path, root: Path, log: Path) -> dict:
     """The launchd agent that runs the helper whenever a request appears"""
     return {
         "Label": LABEL,
-        "ProgramArguments": [
-            UV,
-            "run",
-            "--project",
-            str(repo),
-            "davinci-scripts",
-            "serve",
-        ],
+        "ProgramArguments": [str(repo / "bin" / LAUNCHER)],
         "WatchPaths": [str(root / "requests")],
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
@@ -61,8 +56,33 @@ def old_links(old_scripts: Path, repo: Path) -> list[Path]:
     return found
 
 
+def read_folder(folder: Path) -> dict[str, list[str] | None]:
+    """The entries of a folder: a file maps to None, a folder to the names inside it"""
+    return {
+        entry.name: sorted(child.name for child in entry.iterdir())
+        if entry.is_dir() and not entry.is_symlink()
+        else None
+        for entry in folder.iterdir()
+    }
+
+
+def old_folder_problem(listing: dict[str, list[str] | None]) -> str | None:
+    """Why the old shared folder must stay, or None when only the old install's leftovers are in it"""
+    unknown = sorted(set(listing) - OLD_FOLDER_CONTENT)
+    if unknown:
+        return f"it holds other files: {', '.join(unknown)}"
+    for name in ("requests", "results"):
+        if name in listing and listing[name] != []:
+            return f"{name} is not an empty folder"
+    return None
+
+
 def report_lines(
-    root: Path, plist: Path, removed: list[Path], opened: bool
+    root: Path,
+    plist: Path,
+    removed: list[Path],
+    opened: bool,
+    old_folder_notes: list[str] = (),
 ) -> list[str]:
     """The lines to print after an install"""
     lines = [
@@ -70,6 +90,7 @@ def report_lines(
         f"Started the helper {LABEL} ({plist})",
     ]
     lines += [f"Removed the old link {link}" for link in removed]
+    lines += old_folder_notes
     if opened:
         lines.append(MANUAL_STEP)
     else:
@@ -86,6 +107,7 @@ def install(
     root: Path = ROOT,
     agents: Path = AGENTS,
     old_scripts: Path = OLD_SCRIPTS,
+    old_folder: Path = OLD_FOLDER,
     run=subprocess.run,
 ) -> list[str]:
     """Set everything up and return the lines to print"""
@@ -107,10 +129,21 @@ def install(
     for link in removed:
         link.unlink()
 
+    old_folder_notes = []
+    if old_folder.is_dir():
+        problem = old_folder_problem(read_folder(old_folder))
+        if problem is None:
+            run(["/usr/bin/trash", str(old_folder)], check=True)
+            old_folder_notes.append(f"Moved the old folder {old_folder} to the Trash")
+        else:
+            old_folder_notes.append(
+                f"Left the old folder {old_folder} where it is, {problem}"
+            )
+
     try:
         run(["open", "-R", str(lua)], check=True)
         run(["open", str(RESOLVE_SCRIPTS)], check=True)
         opened = True
     except subprocess.CalledProcessError:
         opened = False  # the Resolve folder may not exist until Resolve has run once
-    return report_lines(root, plist, removed, opened)
+    return report_lines(root, plist, removed, opened, old_folder_notes)

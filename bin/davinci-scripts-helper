@@ -1,0 +1,4 @@
+#!/bin/sh
+# Login Items shows this file's name, so the helper appears under it instead of "uv"
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+exec /opt/homebrew/bin/uv run --project "$repo" davinci-scripts serve
