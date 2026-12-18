@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 
 import pytest
 from analysis_builders import analysis, level
@@ -7,10 +8,12 @@ from analysis_builders import analysis, level
 from davinci_scripts.beats.audio import AudioError
 from davinci_scripts.beats.cache import CacheError
 from davinci_scripts.helper.otio import ERROR, SUMMARY
-from davinci_scripts.helper.serve import serve
+from davinci_scripts.helper.serve import ROOT, serve
 
-STEM = "run1__1__24__100__24"
-CSV = "File Name,Clip Directory\r\nsong.wav,/media\r\n".encode("utf-16")
+STEM = "run1__1__24__24"
+CSV = (
+    "File Name,Clip Directory,Duration TC\r\nsong.wav,/media,00:01:38:00\r\n"
+).encode("utf-16")
 
 
 class Clock:
@@ -40,9 +43,23 @@ def write_request(root, stem=STEM, mtime=None):
     return path
 
 
-def run(root, analyse=fake_analysis, clock=None, **kwargs):
+class Notifications:
+    def __init__(self, fail=False):
+        self.shown = []
+        self.fail = fail
+
+    def __call__(self, title, body):
+        if self.fail:
+            raise subprocess.CalledProcessError(1, "osascript")
+        self.shown.append((title, body))
+
+
+def run(root, analyse=fake_analysis, clock=None, notify=None, **kwargs):
     clock = clock or Clock()
-    handled = serve(root, analyse, clock=clock, sleep=clock.sleep, **kwargs)
+    notify = notify if notify is not None else Notifications()
+    handled = serve(
+        root, analyse, clock=clock, sleep=clock.sleep, notify=notify, **kwargs
+    )
     return handled, clock
 
 
@@ -102,7 +119,7 @@ def test_serve_writes_error_timeline(tmp_path):
 def test_serve_logs_one_line_per_request(tmp_path, capsys):
     clock = Clock()
     write_request(tmp_path, mtime=clock() - 10)
-    bad = "run1__2__29.97-DF__100__59.94-DF"
+    bad = "run1__2__29.97-DF__59.94-DF"
     write_request(tmp_path, stem=bad, mtime=clock() - 10)
 
     calls = []
@@ -183,8 +200,8 @@ def test_serve_with_no_requests_returns_zero(tmp_path):
 
 def test_serve_unexpected_error_does_not_block_others(tmp_path, capsys):
     clock = Clock()
-    write_request(tmp_path, "run1__1__24__100__24", mtime=clock() - 10)
-    write_request(tmp_path, "run1__2__24__100__24", mtime=clock() - 10)
+    write_request(tmp_path, "run1__1__24__24", mtime=clock() - 10)
+    write_request(tmp_path, "run1__2__24__24", mtime=clock() - 10)
 
     def analyse(path):
         if not hasattr(analyse, "called"):
@@ -195,11 +212,11 @@ def test_serve_unexpected_error_does_not_block_others(tmp_path, capsys):
     handled, _ = run(tmp_path, analyse=analyse, clock=clock)
     assert handled == 2
     assert list((tmp_path / "requests").glob("*.csv")) == []
-    first = markers_of(tmp_path / "results" / "run1__1__24__100__24.otio")
+    first = markers_of(tmp_path / "results" / "run1__1__24__24.otio")
     assert first[0]["name"] == ERROR
     assert "RuntimeError: boom" in first[0]["metadata"]["Resolve_OTIO"]["Note"]
     assert "Traceback" in capsys.readouterr().err
-    second = markers_of(tmp_path / "results" / "run1__2__24__100__24.otio")
+    second = markers_of(tmp_path / "results" / "run1__2__24__24.otio")
     assert second[-1]["name"] == SUMMARY
 
 
@@ -222,7 +239,7 @@ def test_serve_moves_request_aside_when_result_cannot_be_written(tmp_path, monke
 def test_serve_skips_request_that_vanishes(tmp_path, monkeypatch):
     clock = Clock()
     write_request(tmp_path, mtime=clock() - 10)
-    gone = write_request(tmp_path, "run1__2__24__100__24", mtime=clock() - 10)
+    gone = write_request(tmp_path, "run1__2__24__24", mtime=clock() - 10)
     real_glob = type(gone.parent).glob
 
     def glob(self, pattern):
@@ -245,3 +262,63 @@ def test_serve_deletes_old_tmp_files(tmp_path):
     os.utime(stale, (clock() - 100, clock() - 100))
     run(tmp_path, clock=clock, keep=50.0)
     assert not stale.exists()
+
+
+def test_root_is_hidden_folder_in_movies():
+    assert ROOT.parts[-2:] == ("Movies", ".davinci-scripts")
+
+
+def test_result_uses_duration_tc_for_frames(tmp_path):
+    # the clip has no frame count of its own: 00:01:38:00 at 24 fps is 2352 frames
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+
+    def analyse(path):
+        return analysis(level("beat", [97.9, 98.0, 99.0]))
+
+    run(tmp_path, analyse=analyse, clock=clock)
+    markers = markers_of(tmp_path / "results" / f"{STEM}.otio")
+    assert [m["marked_range"]["start_time"]["value"] for m in markers] == [
+        2350,
+        2352,
+    ]
+    assert markers[-1]["name"] == SUMMARY
+
+
+def test_serve_notifies_once_per_request_after_writing_result(tmp_path):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+    seen = []
+
+    class Check(Notifications):
+        def __call__(self, title, body):
+            seen.append((tmp_path / "results" / f"{STEM}.otio").exists())
+            super().__call__(title, body)
+
+    notify = Check()
+    run(tmp_path, clock=clock, notify=notify)
+    assert seen == [True]
+    assert [title for title, _ in notify.shown] == ["Beat Markers: song.wav"]
+
+
+def test_serve_notifies_error_with_stem_when_csv_does_not_parse(tmp_path):
+    clock = Clock()
+    path = write_request(tmp_path)
+    path.write_bytes(b"not utf-16 \xff")
+    os.utime(path, (clock() - 10, clock() - 10))
+    notify = Notifications()
+    run(tmp_path, clock=clock, notify=notify)
+    assert [title for title, _ in notify.shown] == [f"Beat Markers failed: {STEM}"]
+
+
+def test_notification_failure_does_not_lose_result(tmp_path, capsys):
+    clock = Clock()
+    request = write_request(tmp_path, mtime=clock() - 10)
+    write_request(tmp_path, "run1__2__24__24", mtime=clock() - 10)
+    handled, _ = run(tmp_path, clock=clock, notify=Notifications(fail=True))
+    assert handled == 2
+    assert not request.exists()
+    assert (tmp_path / "results" / f"{STEM}.otio").exists()
+    assert (tmp_path / "results" / "run1__2__24__24.otio").exists()
+    assert not (tmp_path / "requests" / "failed").exists()
+    assert "osascript" in capsys.readouterr().err

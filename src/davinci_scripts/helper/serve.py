@@ -10,11 +10,16 @@ from pathlib import Path
 
 from davinci_scripts.beats.audio import AudioError
 from davinci_scripts.beats.cache import CacheError
-from davinci_scripts.helper.markers import analysis_note, plan_markers
+from davinci_scripts.helper.markers import (
+    analysis_note,
+    frames_from_timecode,
+    plan_markers,
+)
+from davinci_scripts.helper.notify import message, show
 from davinci_scripts.helper.otio import ERROR, error_timeline, marker_timeline
-from davinci_scripts.helper.requests import Request, media_path, parse_stem
+from davinci_scripts.helper.requests import Request, clip_info, parse_stem
 
-ROOT = Path.home() / "Movies" / "davinci-scripts"
+ROOT = Path.home() / "Movies" / ".davinci-scripts"
 
 # Only for a request whose name doesn't parse, so that the error can still reach the user
 FALLBACK_RATE = 24.0
@@ -26,9 +31,11 @@ def result_for(
     """The OTIO timeline for a request: planned markers, or an error marker"""
     rate = request.timeline_rate
     try:
-        analysis = analyse(media_path(csv_bytes))
-        markers = plan_markers(analysis, request.clip_rate, request.frames)
-        return marker_timeline(markers, analysis_note(analysis), request.frames, rate)
+        info = clip_info(csv_bytes)
+        frames = frames_from_timecode(info.duration_tc, request.clip_fps)
+        analysis = analyse(info.path)
+        markers = plan_markers(analysis, request.clip_rate, frames)
+        return marker_timeline(markers, analysis_note(analysis), frames, rate)
     except (ValueError, AudioError, CacheError, OSError) as error:
         return error_timeline(str(error), rate)
 
@@ -59,12 +66,33 @@ def _timeline_for(path: Path, analyse: Callable[[Path], dict]) -> dict:
         return error_timeline(f"{type(error).__name__}: {error}", rate)
 
 
-def _handle(path: Path, results: Path, analyse: Callable[[Path], dict]) -> bool:
+def _file_name(csv_bytes: bytes, stem: str) -> str:
+    try:
+        return clip_info(csv_bytes).path.name
+    except ValueError:
+        return stem
+
+
+def _notify(notify: Callable[[str, str], None], name: str, timeline: dict) -> None:
+    try:
+        notify(*message(name, timeline))
+    except Exception:  # noqa: BLE001 - the result is already written
+        traceback.print_exc(file=sys.stderr)
+
+
+def _handle(
+    path: Path,
+    results: Path,
+    analyse: Callable[[Path], dict],
+    notify: Callable[[str, str], None],
+) -> bool:
     try:
         timeline = _timeline_for(path, analyse)
+        name = _file_name(path.read_bytes(), path.stem)
         _write_result(results, path.stem, timeline)
         path.unlink()
         print(log_line(path.stem, timeline), flush=True)
+        _notify(notify, name, timeline)
     except FileNotFoundError:
         return False  # another instance took it
     except Exception:  # noqa: BLE001 - never leave a poison request behind
@@ -93,7 +121,7 @@ def _age(path: Path, now: float) -> float | None:
         return None
 
 
-def _pass(pending, results, analyse, clock, settle) -> tuple[int, bool]:
+def _pass(pending, results, analyse, notify, clock, settle) -> tuple[int, bool]:
     handled = 0
     waiting = False
     for path in pending:
@@ -101,7 +129,7 @@ def _pass(pending, results, analyse, clock, settle) -> tuple[int, bool]:
         if age is None:
             continue
         if age >= settle:
-            handled += _handle(path, results, analyse)
+            handled += _handle(path, results, analyse, notify)
         else:
             waiting = True
     return handled, waiting
@@ -110,6 +138,7 @@ def _pass(pending, results, analyse, clock, settle) -> tuple[int, bool]:
 def serve(
     root: Path,
     analyse: Callable[[Path], dict],
+    notify: Callable[[str, str], None] = show,
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
     settle: float = 1.0,
@@ -127,7 +156,7 @@ def serve(
         pending = sorted(requests.glob("*.csv"))
         if not pending:
             return handled
-        done, waiting = _pass(pending, results, analyse, clock, settle)
+        done, waiting = _pass(pending, results, analyse, notify, clock, settle)
         handled += done
         if waiting:
             sleep(poll)

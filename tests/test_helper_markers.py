@@ -4,6 +4,7 @@ from analysis_builders import analysis, level
 from davinci_scripts.helper.markers import (
     Marker,
     analysis_note,
+    frames_from_timecode,
     parse_fps,
     plan_markers,
 )
@@ -97,3 +98,44 @@ def test_analysis_note_without_skipped_spans():
 def test_analysis_note_without_bars():
     result = {**analysis(), "meter": None}
     assert analysis_note(result) == "no bars found"
+
+
+@pytest.mark.parametrize(
+    ("tc", "fps", "frames"),
+    [
+        ("00:01:38:00", "24", 2352),
+        ("00:00:01:00", "23.976", 24),
+        ("00:00:00:07", "25", 7),
+        ("00:01:00;02", "29.97 DF", 1800),
+        ("00:10:00;00", "29.97 DF", 17982),
+        ("00:01:00;04", "59.94 DF", 3600),
+        ("00:10:00;00", "59.94 DF", 35964),
+        ("00:01:00:00", "29.97", 1800),
+    ],
+)
+def test_frames_from_drop_frame_timecode(tc, fps, frames):
+    assert frames_from_timecode(tc, fps) == frames
+
+
+@pytest.mark.parametrize(
+    ("tc", "fps"),
+    [
+        ("", "24"),
+        ("1:38:00", "24"),
+        ("00:01:38", "24"),
+        ("00:01:38:00:00", "24"),
+        ("00:01:38.00", "24"),
+        ("aa:01:38:00", "24"),
+        ("00:60:00:00", "24"),
+        ("00:00:60:00", "24"),
+        ("00:00:01:24", "24"),
+        ("00:00:01;00", "24"),
+        ("00:01:00;00", "29.97 DF"),
+        ("00:01:00:01", "29.97 DF"),
+        ("00:01:00;02", "48"),
+        ("00:00:01:00", "7"),
+    ],
+)
+def test_frames_from_timecode_rejects(tc, fps):
+    with pytest.raises(ValueError):
+        frames_from_timecode(tc, fps)

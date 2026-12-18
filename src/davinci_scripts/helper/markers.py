@@ -1,5 +1,6 @@
 """Plan the Resolve markers of a clip from its analysis; pure, no I/O"""
 
+import re
 from dataclasses import dataclass
 
 TAG = "davinci-scripts:beats"
@@ -34,6 +35,12 @@ FPS_VALUES = {
 }
 
 
+TIMECODE = re.compile(r"([0-9]{2}):([0-9]{2}):([0-9]{2})([:;])([0-9]{2})")
+
+# Frame numbers dropped per minute, by nominal rate
+DROPPED = {30: 2, 60: 4}
+
+
 @dataclass(frozen=True)
 class Marker:
     frame: int
@@ -49,6 +56,29 @@ def parse_fps(value: str) -> float:
         return FPS_VALUES[value]
     except KeyError:
         raise ValueError(f"Unsupported frame rate: {value!r}") from None
+
+
+def frames_from_timecode(tc: str, fps_name: str) -> int:
+    """The frame count of a duration timecode at one of Resolve's frame rates"""
+    rate = parse_fps(fps_name)
+    match = TIMECODE.fullmatch(tc)
+    if match is None:
+        raise ValueError(f"Not a timecode: {tc!r}")
+    hours, minutes, seconds, separator, frames = match.groups()
+    hours, minutes, seconds, frames = map(int, (hours, minutes, seconds, frames))
+    nominal = round(rate)
+    if minutes > 59 or seconds > 59 or frames >= nominal:
+        raise ValueError(f"Not a timecode at {fps_name}: {tc!r}")
+    total = (hours * 3600 + minutes * 60 + seconds) * nominal + frames
+    if separator == ":" and not fps_name.endswith(" DF"):
+        return total
+    dropped = DROPPED.get(nominal)
+    if dropped is None:
+        raise ValueError(f"No drop-frame timecode at {fps_name}: {tc!r}")
+    if seconds == 0 and minutes % 10 != 0 and frames < dropped:
+        raise ValueError(f"Dropped frame number in {tc!r}")
+    all_minutes = hours * 60 + minutes
+    return total - dropped * (all_minutes - all_minutes // 10)
 
 
 def _name(level: str, index: int) -> str:
