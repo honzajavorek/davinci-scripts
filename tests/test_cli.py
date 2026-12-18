@@ -83,3 +83,17 @@ def test_cli_corrupt_cache_exit_2(tmp_path, monkeypatch):
     assert result.exit_code == 2
     assert result.stdout == ""
     assert cache_file.name in result.stderr
+
+
+def test_cli_serve(monkeypatch):
+    calls = []
+
+    def fake_serve(root, analyse):
+        calls.append(root)
+        return 2
+
+    monkeypatch.setattr(cli, "serve", fake_serve)
+    result = CliRunner().invoke(cli.main, ["serve"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "handled 2 request(s)"
+    assert calls == [cli.ROOT]

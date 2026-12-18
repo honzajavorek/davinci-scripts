@@ -10,6 +10,7 @@ from davinci_scripts.beats import cache
 from davinci_scripts.beats.analysis import analyze_file
 from davinci_scripts.beats.audio import AudioError
 from davinci_scripts.beats.detect import Detector
+from davinci_scripts.helper.serve import ROOT, serve
 
 
 @click.group()
@@ -48,3 +49,10 @@ def install_command():
     """Link the Resolve scripts into Resolve's Scripts folder, then restart Resolve"""
     repo = Path(__file__).resolve().parents[2]
     click.echo(installer.install(repo))
+
+
+@main.command(name="serve")
+def serve_command():
+    """Analyse the requests in the shared folder, then exit"""
+    handled = serve(ROOT, lambda path: _analysis(path, use_cache=True))
+    click.echo(f"handled {handled} request(s)")
