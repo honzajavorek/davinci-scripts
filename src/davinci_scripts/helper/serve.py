@@ -10,7 +10,7 @@ from pathlib import Path
 
 from davinci_scripts.beats.audio import AudioError
 from davinci_scripts.beats.cache import CacheError
-from davinci_scripts.helper.markers import analysis_note, parse_fps, plan_markers
+from davinci_scripts.helper.markers import analysis_note, plan_markers
 from davinci_scripts.helper.otio import error_timeline, marker_timeline
 from davinci_scripts.helper.requests import Request, media_path, parse_stem
 
@@ -24,10 +24,10 @@ def result_for(
     request: Request, csv_bytes: bytes, analyse: Callable[[Path], dict]
 ) -> dict:
     """The OTIO timeline for a request: planned markers, or an error marker"""
-    rate = parse_fps(request.timeline_fps)
+    rate = request.timeline_rate
     try:
         analysis = analyse(media_path(csv_bytes))
-        markers = plan_markers(analysis, parse_fps(request.clip_fps), request.frames)
+        markers = plan_markers(analysis, request.clip_rate, request.frames)
         return marker_timeline(markers, analysis_note(analysis), request.frames, rate)
     except (ValueError, AudioError, CacheError, OSError) as error:
         return error_timeline(str(error), rate)
@@ -49,7 +49,7 @@ def _timeline_for(path: Path, analyse: Callable[[Path], dict]) -> dict:
         return result_for(request, path.read_bytes(), analyse)
     except Exception as error:  # noqa: BLE001 - one request must not block the others
         traceback.print_exc(file=sys.stderr)
-        rate = parse_fps(request.timeline_fps)
+        rate = request.timeline_rate
         return error_timeline(f"{type(error).__name__}: {error}", rate)
 
 

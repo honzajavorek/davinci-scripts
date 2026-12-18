@@ -2,13 +2,28 @@ from pathlib import Path
 
 import pytest
 
+from davinci_scripts.helper.markers import FPS_VALUES
 from davinci_scripts.helper.requests import Request, media_path, parse_stem
 
 
 def test_parse_stem():
     assert parse_stem("ab12-cd__2__29.97-DF__2352__24") == Request(
-        "ab12-cd__2__29.97-DF__2352__24", "ab12-cd", 2, "29.97 DF", 2352, "24"
+        "ab12-cd__2__29.97-DF__2352__24", "ab12-cd", 2, 30000 / 1001, 2352, 24.0
     )
+
+
+def test_parse_stem_drop_frame_timeline_rate():
+    request = parse_stem("ab__1__24__10__59.94-DF")
+    assert request.timeline_rate == 60000 / 1001
+    assert request.clip_rate == 24.0
+
+
+@pytest.mark.parametrize("name", sorted(FPS_VALUES))
+def test_parse_stem_every_resolve_rate(name):
+    dashed = name.replace(" ", "-")
+    request = parse_stem(f"ab__1__{dashed}__10__{dashed}")
+    assert request.clip_rate == FPS_VALUES[name]
+    assert request.timeline_rate == FPS_VALUES[name]
 
 
 @pytest.mark.parametrize(
@@ -20,8 +35,9 @@ def test_parse_stem():
         "ab__1__24 DF__10__24",
         "ab__1__24__-1__24",
         "ab__1__24__10__24 DF",
-        "ab__1__24__10__7",
         "ab__1__24-DF__10__24",
+        "ab__1__24__10__24-DF",
+        "ab__1__24__10__7",
         "ab__1__24__10__24__extra",
     ],
 )
