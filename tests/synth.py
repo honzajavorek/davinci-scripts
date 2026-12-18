@@ -17,6 +17,8 @@ class SynthSong:
     beats: np.ndarray
     downbeats: np.ndarray
     section_starts: np.ndarray
+    music_start: float = 0.0  # where the sound starts, seconds
+    music_end: float = 0.0  # where the sound stops, seconds
 
 
 def _hz(midi: float) -> float:
@@ -183,7 +185,50 @@ def synth_song(
 
     peak = np.abs(signal).max()
     signal = (0.9 * signal / peak).astype(np.float32)
-    return SynthSong(signal, sr, beats, downbeats, section_starts)
+    return SynthSong(
+        signal, sr, beats, downbeats, section_starts, 0.0, total_beats * beat
+    )
+
+
+def pad_silence(song: SynthSong, head: float, tail: float = 0.0) -> SynthSong:
+    """Put digital silence before the song and after its own silent tail"""
+    padded = np.concatenate(
+        [
+            np.zeros(round(head * song.sr), dtype=np.float32),
+            song.signal,
+            np.zeros(round(tail * song.sr), dtype=np.float32),
+        ]
+    )
+    return SynthSong(
+        padded,
+        song.sr,
+        song.beats + head,
+        song.downbeats + head,
+        song.section_starts + head,
+        song.music_start + head,
+        song.music_end + head,
+    )
+
+
+def fade(song: SynthSong, fade_in: float = 0.0, fade_out: float = 0.0) -> SynthSong:
+    """Fade the song linearly in over its first seconds and out to zero over its last"""
+    signal = song.signal.copy()
+    start = round(song.music_start * song.sr)
+    end = round(song.music_end * song.sr)
+    n_in, n_out = round(fade_in * song.sr), round(fade_out * song.sr)
+    if n_in:
+        signal[start : start + n_in] *= np.linspace(0, 1, n_in, dtype=np.float32)
+    if n_out:
+        signal[end - n_out : end] *= np.linspace(1, 0, n_out, dtype=np.float32)
+    return SynthSong(
+        signal,
+        song.sr,
+        song.beats,
+        song.downbeats,
+        song.section_starts,
+        song.music_start,
+        song.music_end,
+    )
 
 
 def synth_noise(seconds: float, sr: int = 22050, seed: int = 0) -> np.ndarray:
