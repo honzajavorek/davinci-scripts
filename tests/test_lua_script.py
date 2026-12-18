@@ -47,10 +47,7 @@ def test_pick_clips_drops_duplicates_and_nil(lua):
 
 
 def test_stem(lua):
-    assert (
-        lua.eval('M.stem("ab", 2, "29.97 DF", "2352", "24")')
-        == "ab__2__29.97-DF__2352__24"
-    )
+    assert lua.eval('M.stem("ab", 2, "29.97 DF", "24")') == "ab__2__29.97-DF__24"
 
 
 def test_color_for_names(lua):
@@ -137,7 +134,7 @@ RESULT = """{
 def test_run_marks_clip_end_to_end(lua):
     out = lua.execute(f"""
         local w = F.world("media")
-        local clip = F.clip("clip.wav", {{fps = "29.97 DF", frames = "2352"}})
+        local clip = F.clip("clip.wav", {{fps = "29.97 DF"}})
         w.pool.selected = {{clip}}
         local original = F.timeline("mine")
         w.project.current = original
@@ -145,7 +142,7 @@ def test_run_marks_clip_end_to_end(lua):
         return lines[1], #lines, w.exports[1].path, w.imports[1].path, w.imports[1].name,
                clip:GetMarkers()[20].name, #w.deleted, w.project.current == original
     """)
-    stem = "run1__1__29.97-DF__2352__24"
+    stem = "run1__1__29.97-DF__24"
     assert out == (
         "clip.wav: beat 1, bar 1, phrase 1; meter 4; skipped none",
         1,
@@ -173,7 +170,7 @@ def test_timeout_reports_helper_and_changes_nothing(lua):
         local clip = F.clip("clip.wav")
         w.pool.selected = {clip}
         local lines = M.run(w.resolve, w.env())
-        return lines[1], #lines, #w.imports, next(clip:GetMarkers()) == nil
+        return lines[1], #lines, #w.imports, F.count(clip:GetMarkers()) == 0
     """)
     assert out[0].startswith("The helper didn't answer within 10 minutes.")
     assert "uv run davinci-scripts install" in out[0]
@@ -192,7 +189,7 @@ def test_error_result_is_reported_and_other_clips_marked(lua):
                 world.answer(stem, {[4] = {name = "Beat", note = "b"}})
             end
         end))
-        return lines[1], lines[2], next(bad:GetMarkers()) == nil, good:GetMarkers()[4].name
+        return lines[1], lines[2], F.count(bad:GetMarkers()) == 0, good:GetMarkers()[4].name
     """)
     assert out == ("bad.wav: no audio", "good.wav: beat 1", True, "Beat")
 
@@ -295,7 +292,7 @@ def test_import_returning_nil_is_reported(lua):
         w.pool.selected = {F.clip("clip.wav")}
         local env = w.env()
         w.pool.ImportTimelineFromFile = function() return nil end
-        w.fs[w.root .. "results/run1__1__25__1000__24.otio"] = true
+        w.fs[w.root .. "results/run1__1__25__24.otio"] = true
         return M.run(w.resolve, env)
     """)
     assert py(lines) == ["clip.wav: Resolve could not import the result"]
@@ -316,9 +313,9 @@ def test_partial_timeout_imports_nothing(lua):
         local w = F.world("media")
         local a, b = F.clip("a.wav"), F.clip("b.wav")
         w.pool.selected = {a, b}
-        w.answer("run1__1__25__1000__24", {[2] = {name = "Beat", note = ""}})
+        w.answer("run1__1__25__24", {[2] = {name = "Beat", note = ""}})
         local lines = M.run(w.resolve, w.env())
-        return #lines, #w.imports, next(a:GetMarkers()) == nil
+        return #lines, #w.imports, F.count(a:GetMarkers()) == 0
     """)
     assert out == (1, 0, True)
 
@@ -334,7 +331,6 @@ def test_foreign_count_reaches_summary_line(lua):
     assert line == "clip.wav: beat 1; 1 foreign marker skipped"
 
 
-@pytest.mark.xfail(reason="Task 2 updates the Lua stem")
 def test_root_matches_helper_root(lua):
     from davinci_scripts.helper.serve import ROOT
 
@@ -367,9 +363,8 @@ def test_unknown_index_on_timeline_userdata_is_survived(lua):
 
 
 @pytest.mark.parametrize("name", sorted(FPS_VALUES))
-@pytest.mark.xfail(reason="Task 2 updates the Lua stem")
 def test_stem_parses_in_python_for_every_rate(lua, name):
-    stem = lua.eval(f'M.stem("ab", 2, "{name}", "100", "{name}")')
+    stem = lua.eval(f'M.stem("ab", 2, "{name}", "{name}")')
     request = parse_stem(stem)
     assert request.clip_rate == FPS_VALUES[name]
     assert request.timeline_rate == FPS_VALUES[name]
@@ -392,3 +387,54 @@ def test_color_for_accepts_every_planned_marker_name(lua):
     color_for = lua.eval("M.color_for")
     for marker in markers:
         assert color_for(marker.name) == marker.color
+
+
+def test_resolve_tables_with_flags_are_read_as_lists(lua):
+    out = lua.execute("""
+        local a, b = F.clip("a.wav"), F.clip("b.wav", {markers = {
+            [4] = {name = "Mine", customData = ""},
+            [5] = {name = "Beat", customData = "davinci-scripts:beats"},
+        }})
+        local pool = F.flagged({a, b})
+        local items = F.flagged({F.item(a), F.item(b)})
+        local clips = M.pick_clips("media", F.flagged({}), pool)
+        local from_items = M.pick_clips("edit", items, {})
+        local empty = M.pick_clips("edit", F.flagged({}), F.flagged({}))
+        local result = M.read_result(F.flagged({[3] = {name = "Beat", note = "n"}}))
+        local added = M.apply(b, {{frame = 3, name = "Beat", note = ""}})
+        return #clips, clips[2]:GetName(), #from_items, #empty, #result.planned,
+               added.beat, b:GetMarkers()[4].name, b:GetMarkers()[5]
+    """)
+    assert out == (2, "b.wav", 2, 0, 1, 1, "Mine", None)
+
+
+def test_run_with_flagged_selection_end_to_end(lua):
+    line = lua.execute("""
+        local w = F.world("edit")
+        w.pool.selected = {F.clip("clip.wav")}
+        w.project.current = F.timeline("mine")
+        return M.run(w.resolve, w.env(function(world, stem)
+            world.answer(stem, {[2] = {name = "Beat", note = ""}})
+        end))[1]
+    """)
+    assert line == "clip.wav: beat 1"
+
+
+def test_main_opens_no_window_and_prints_lines(lua):
+    out = lua.execute("""
+        local printed = {}
+        print = function(line) table.insert(printed, line) end
+        local w = F.world("media")
+        local touched = false
+        fu = setmetatable({}, {__index = function() touched = true end})
+        bmd = setmetatable({
+            fileexists = function() return false end,
+            wait = function() end,
+            createuuid = function() return "run1" end,
+        }, {__index = function() touched = true end})
+        resolve = w.resolve
+        os = {getenv = function() return "/home" end}
+        M.main()
+        return printed[1], touched
+    """)
+    assert out == ("Select clips in the Media Pool or on the timeline first.", False)

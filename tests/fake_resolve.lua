@@ -1,8 +1,11 @@
 -- Fakes of the parts of Resolve's scripting API that Beat Markers uses
 local F = {}
 
+-- Resolve's tables carry an extra non-list entry
+local FLAGS = 4194304
+
 local function copy(markers)
-  local result = {}
+  local result = { __flags = FLAGS }
   for frame, marker in pairs(markers) do
     result[frame] = marker
   end
@@ -13,7 +16,10 @@ local Clip = {}
 Clip.__index = Clip
 function Clip:GetName() return self.name end
 function Clip:GetUniqueId() return self.id end
-function Clip:GetClipProperty(key) return self.props[key] end
+function Clip:GetClipProperty(key)
+  assert(key ~= "Frames", "the script must not ask for Frames")
+  return self.props[key]
+end
 function Clip:GetMarkers() return copy(self.markers) end
 function Clip:DeleteMarkerAtFrame(frame)
   local had = self.markers[frame] ~= nil
@@ -28,6 +34,23 @@ function Clip:AddMarker(frame, color, name, note, duration, custom)
   return true
 end
 
+function F.flagged(list)
+  local result = copy({})
+  for key, value in pairs(list) do
+    result[key] = value
+  end
+  return result
+end
+
+-- Number of entries under number keys, as the script sees a Resolve table
+function F.count(t)
+  local n = 0
+  for key in pairs(t) do
+    if type(key) == "number" then n = n + 1 end
+  end
+  return n
+end
+
 function F.clip(name, opts)
   opts = opts or {}
   local path = opts.path
@@ -35,7 +58,7 @@ function F.clip(name, opts)
   return setmetatable({
     name = name,
     id = opts.id or name,
-    props = { ["File Path"] = path, FPS = opts.fps or "25", Frames = opts.frames or "1000" },
+    props = { ["File Path"] = path, FPS = opts.fps or "25" },
     markers = opts.markers or {},
     fail_add = opts.fail_add,
   }, Clip)
@@ -48,7 +71,7 @@ end
 local Timeline = {}
 Timeline.__index = Timeline
 function Timeline:GetName() return self.name end
-function Timeline:GetSelectedClips() return self.selected end
+function Timeline:GetSelectedClips() return F.flagged(self.selected) end
 function Timeline:GetMarkers() return copy(self.markers) end
 
 function F.timeline(name, opts)
@@ -63,7 +86,7 @@ function F.world(page, root)
   local pool = { selected = {} }
   world.project, world.pool = project, pool
 
-  function pool:GetSelectedClips() return self.selected end
+  function pool:GetSelectedClips() return F.flagged(self.selected) end
   function pool:ExportMetadata(path, clips)
     world.fs[path] = true
     table.insert(world.exports, { path = path, clips = clips })

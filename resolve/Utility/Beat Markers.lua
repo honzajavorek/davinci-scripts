@@ -28,40 +28,36 @@ function M.color_for(name)
   return COLORS[level_for(name)]
 end
 
-function M.stem(run, index, clip_fps, frames, timeline_fps)
+function M.stem(run, index, clip_fps, timeline_fps)
   local function dashed(value)
     return (string.gsub(tostring(value), " ", "-"))
   end
-  return table.concat({ run, index, dashed(clip_fps), frames, dashed(timeline_fps) }, "__")
+  return table.concat({ run, index, dashed(clip_fps), dashed(timeline_fps) }, "__")
 end
 
-M.ROOT_SUFFIX = "/Movies/davinci-scripts/"
+M.ROOT_SUFFIX = "/Movies/.davinci-scripts/"
 
--- Resolve's tables may be lists or keyed by anything: values in key order when keys are numbers
-local function values(t)
-  local keys, numeric = {}, true
+-- Resolve's tables carry extra non-list entries (__flags): only number keys count, ascending
+local function number_keys(t)
+  local keys = {}
   for key in pairs(t or {}) do
-    table.insert(keys, key)
-    numeric = numeric and type(key) == "number"
+    if type(key) == "number" then
+      table.insert(keys, key)
+    end
   end
-  if numeric then
-    table.sort(keys)
-  end
+  table.sort(keys)
+  return keys
+end
+
+local function values(t)
   local result = {}
-  for _, key in ipairs(keys) do
+  for _, key in ipairs(number_keys(t)) do
     table.insert(result, t[key])
   end
   return result
 end
 
-local function sorted_frames(markers)
-  local frames = {}
-  for frame in pairs(markers) do
-    table.insert(frames, frame)
-  end
-  table.sort(frames)
-  return frames
-end
+local sorted_frames = number_keys
 
 function M.pick_clips(page, timeline_items, pool_items)
   local clips, seen = {}, {}
@@ -71,7 +67,7 @@ function M.pick_clips(page, timeline_items, pool_items)
       table.insert(clips, clip)
     end
   end
-  if (page == "edit" or page == "cut") and timeline_items and next(timeline_items) ~= nil then
+  if (page == "edit" or page == "cut") and timeline_items and #number_keys(timeline_items) > 0 then
     for _, item in ipairs(values(timeline_items)) do
       add(item:GetMediaPoolItem())
     end
@@ -207,7 +203,7 @@ local function export_requests(pool, clips, env, run, timeline_fps, lines)
     if path == nil or path == "" then
       table.insert(lines, name .. ": skipped, it has no file")
     else
-      local stem = M.stem(run, index, clip:GetClipProperty("FPS"), clip:GetClipProperty("Frames"), timeline_fps)
+      local stem = M.stem(run, index, clip:GetClipProperty("FPS"), timeline_fps)
       local request = env.root .. "requests/" .. stem .. ".csv"
       if pool:ExportMetadata(request, { clip }) then
         table.insert(jobs, { clip = clip, name = name, stem = stem, result = env.root .. "results/" .. stem .. ".otio" })
@@ -248,29 +244,6 @@ function M.run(resolve, env)
   return lines
 end
 
-local function show(lines)
-  local text = table.concat(lines, "\n")
-  local ui = fu.UIManager
-  local disp = bmd.UIDispatcher(ui)
-  local win = disp:AddWindow({
-    ID = "BeatMarkers",
-    WindowTitle = "Beat Markers",
-    Geometry = { 200, 200, 700, 300 },
-    ui:VGroup({
-      ui:TextEdit({ ID = "Text", ReadOnly = true, Text = text }),
-      ui:Button({ ID = "OK", Text = "OK", Weight = 0 }),
-    }),
-  })
-  local function close()
-    disp:ExitLoop()
-  end
-  win.On.OK.Clicked = close
-  win.On.BeatMarkers.Close = close
-  win:Show()
-  disp:RunLoop()
-  win:Hide()
-end
-
 function M.main()
   local lines
   local ok, result = pcall(function()
@@ -294,10 +267,8 @@ function M.main()
   else
     lines = { "Beat Markers failed: " .. tostring(result) }
   end
-  if not pcall(show, lines) then
-    for _, line in ipairs(lines) do
-      print(line)
-    end
+  for _, line in ipairs(lines) do
+    print(line)
   end
 end
 
