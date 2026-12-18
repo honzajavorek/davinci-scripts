@@ -1,6 +1,6 @@
 # Beat Markers Implementation Plan
 
-**Status:** not started
+**Status:** Tasks 1–7 done and reviewed; Task 8 (check in Resolve) pending
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -52,7 +52,7 @@
   - `synth_noise(seconds: float, sr=22050, seed=0) -> np.ndarray`
   - `write_wav(path: Path, signal: np.ndarray, sr: int) -> None`, using the stdlib `wave` module and int16.
 
-- [ ] **Step 1: Scaffold**
+- [x] **Step 1: Scaffold**
 
 `pyproject.toml`:
 - project `davinci-scripts`, `requires-python = ">=3.13"`;
@@ -66,7 +66,7 @@
 
 Run `uv sync`. Expected: resolves and installs torch.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```python
 # tests/test_synth.py
@@ -102,9 +102,9 @@ def test_load_audio_without_audio_stream_raises(
 ): ...  # ffmpeg-make a video-only .mp4; AudioError mentions "no audio"
 ```
 
-- [ ] **Step 3: Run them.** `uv run pytest tests/test_synth.py tests/test_audio.py -v`. Expected: FAIL (import errors).
+- [x] **Step 3: Run them.** `uv run pytest tests/test_synth.py tests/test_audio.py -v`. Expected: FAIL (import errors).
 
-- [ ] **Step 4: Implement `synth_song`, `synth_noise` and `write_wav`**
+- [x] **Step 4: Implement `synth_song`, `synth_noise` and `write_wav`**
 
 Make the songs sound like music, not a metronome:
 - **drums:** kick on beat 1 (and on beat 3 in 4/4), snare on the other beats, hi-hat on eighths;
@@ -113,13 +113,13 @@ Make the songs sound like music, not a metronome:
 
 When `section_bars` is set, change the chord progression and the timbre (e.g. add a lead line or a brighter pad) at each section start, and put a crash (filtered noise burst) on it. Make every section's content the same within itself, so the only structural change falls on section boundaries.
 
-- [ ] **Step 5: Implement `load_audio`**
+- [x] **Step 5: Implement `load_audio`**
 
 Use `ffprobe` (same folder as ffmpeg) to check that the file has an audio stream. Then run `ffmpeg -i path -ac 1 -ar sr -f f32le -` and read stdout with `np.frombuffer`. Raise `AudioError` with ffmpeg's stderr if it fails.
 
-- [ ] **Step 6: Run the tests.** Same command. Expected: PASS. `uv run ruff check && uv run ruff format --check`. Expected: clean.
+- [x] **Step 6: Run the tests.** Same command. Expected: PASS. `uv run ruff check && uv run ruff format --check`. Expected: clean.
 
-- [ ] **Step 7: Commit** `pyproject.toml uv.lock .python-version .gitignore src tests`: "Scaffold, synthetic songs, audio decoding"
+- [x] **Step 7: Commit** `pyproject.toml uv.lock .python-version .gitignore src tests`: "Scaffold, synthetic songs, audio decoding"
 
 ---
 
@@ -140,7 +140,7 @@ Use `ffprobe` (same folder as ffmpeg) to check that the file has an audio stream
   - `Detector` class: `Detector(device: str | None = None)` loads the `final0` checkpoint once, using `mps` if available and CPU otherwise. `detector(signal: np.ndarray, sr: int) -> Detection`.
   - Fixture `detector` in `tests/conftest.py`, scoped to the session.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def f_measure(
@@ -170,14 +170,14 @@ def test_activation_shape(detector):
     )
 ```
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_detect.py -v`. Expected: FAIL (no module).
+- [x] **Step 2: Run them.** `uv run pytest tests/test_detect.py -v`. Expected: FAIL (no module).
 
-- [ ] **Step 3: Implement `Detector`**
+- [x] **Step 3: Implement `Detector`**
 
 Use `beat_this.inference.Audio2Frames` to get the beat and downbeat logits. Then use beat_this's `minimal` postprocessor on those same logits, so inference runs once. If the tests fail because the synthetic songs are too thin for the model, improve `tests/synth.py` rather than lowering the thresholds. Note in the ledger whether MPS and CPU give the same results and how long each takes.
 
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit**: "Beat and downbeat detection with beat_this"
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Commit**: "Beat and downbeat detection with beat_this"
 
 ---
 
@@ -207,7 +207,7 @@ Rule: `meter` is the most common number of beats per bar. A bar is confident onl
 
 Any leading partial bar (a pickup) is not a bar. Its beats come before `starts[0]`, so it is never marked as one. Consecutive unconfident bars merge into one `skipped` span, from the bar's start to the next bar's start. The tests may tune the thresholds; record the final values in the ledger.
 
-- [ ] **Step 1: Write the failing tests.** Inputs are built by hand from `synth_song(...)`'s ground truth, with activation as an array of 0.9 at downbeat frames and 0 elsewhere.
+- [x] **Step 1: Write the failing tests.** Inputs are built by hand from `synth_song(...)`'s ground truth, with activation as an array of 0.9 at downbeat frames and 0 elsewhere.
 
 ```python
 def test_steady_song_all_confident(): ...  # 4/4, 32 bars → meter 4, all confident, skipped == [], confidence == 1.0
@@ -218,10 +218,10 @@ def test_weak_activation_skipped(): ...  # activation 0.2 at bars 5–6 → thos
 def test_no_downbeats(): ...  # empty downbeats → starts empty, meter None, confidence 0.0
 ```
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_bars.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement `confident_bars`**
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit**: "Keep only confident bars"
+- [x] **Step 2: Run them.** `uv run pytest tests/test_bars.py -v`. Expected: FAIL.
+- [x] **Step 3: Implement `confident_bars`**
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Commit**: "Keep only confident bars"
 
 ---
 
@@ -254,7 +254,7 @@ Method:
 
 Tune the threshold on the tests below. The `no structure` test is the anti-goal guard: it must not produce any phrases.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_8_bar_sections():
@@ -289,10 +289,10 @@ def test_no_phrases_when_too_few_bars():
 
 If `synth_song` can't express "two intro bars before the first section", add an `intro_bars` parameter to it.
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_phrases.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement `bar_features` and `find_phrases`**
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit**: "Detect 8-bar phrases and 4-bar groups"
+- [x] **Step 2: Run them.** `uv run pytest tests/test_phrases.py -v`. Expected: FAIL.
+- [x] **Step 3: Implement `bar_features` and `find_phrases`**
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Commit**: "Detect 8-bar phrases and 4-bar groups"
 
 ---
 
@@ -316,7 +316,7 @@ If `synth_song` can't express "two intro bars before the first section", add an 
   - `cache.key(path: Path) -> str` comes from the resolved path, size, mtime_ns and `ANALYSIS_VERSION`. `cache.load(key) -> dict | None` and `cache.store(key, analysis) -> None` work under `~/Library/Caches/davinci-scripts/`; the directory can be overridden with the env var `DAVINCI_SCRIPTS_CACHE`, for tests.
   - The CLI is a click group. `davinci-scripts beats PATH [--no-cache]` prints the analysis JSON on stdout and exits 0. On `AudioError` it prints the message to stderr and exits 2.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_build_analysis_shape(): ...  # hand-made Detection/Bars/Phrases → exact dict, levels order, JSON-serialisable
@@ -334,10 +334,10 @@ def test_cli_audio_error_exit_2(
 ): ...  # missing file → exit 2, message on stderr
 ```
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_analysis.py tests/test_cli.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement.** On a cache hit `Detector` isn't created at all (loading the model is the slow part).
-- [ ] **Step 4: Run them.** Expected: PASS. Then by hand: `uv run davinci-scripts beats <a synth wav>` prints JSON.
-- [ ] **Step 5: Commit**: "Analysis JSON, cache and CLI"
+- [x] **Step 2: Run them.** `uv run pytest tests/test_analysis.py tests/test_cli.py -v`. Expected: FAIL.
+- [x] **Step 3: Implement.** On a cache hit `Detector` isn't created at all (loading the model is the slow part).
+- [x] **Step 4: Run them.** Expected: PASS. Then by hand: `uv run davinci-scripts beats <a synth wav>` prints JSON.
+- [x] **Step 5: Commit**: "Analysis JSON, cache and CLI"
 
 ---
 
@@ -380,7 +380,7 @@ def test_cli_audio_error_exit_2(
     With nothing selected it logs `"Select clips in the Media Pool or on the timeline first."` and returns.
 - `tests/fake_resolve.py` holds the fakes: `FakeResolve`, `FakeProject`, `FakeMediaPool`, `FakeTimeline`, `FakeTimelineItem` and `FakeMediaPoolItem`. `FakeMediaPoolItem` keeps its markers in a dict that `GetMarkers()` returns. Its `AddMarker` returns `False` if the frame is taken, like Resolve does.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_plan_markers_priority(): ...  # same time on beat/bar/phrase → one Red "Phrase 1"
@@ -397,10 +397,10 @@ def test_resolve_package_is_stdlib_only(): ...  # subprocess: python -I -c "impo
 
 `analyse` is monkeypatched in the `run` tests.
 
-- [ ] **Step 2: Run them.** `uv run pytest tests/test_resolve_markers.py tests/test_resolve_run.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement `markers.py` and `run.py`**
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit**: "Resolve-side marker planning and application"
+- [x] **Step 2: Run them.** `uv run pytest tests/test_resolve_markers.py tests/test_resolve_run.py -v`. Expected: FAIL.
+- [x] **Step 3: Implement `markers.py` and `run.py`**
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Commit**: "Resolve-side marker planning and application"
 
 ---
 

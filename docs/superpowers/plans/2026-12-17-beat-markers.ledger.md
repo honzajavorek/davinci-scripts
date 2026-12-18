@@ -1,0 +1,16 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-17-beat-markers.md
+Mode: local, on main (per workflow). Agents: implementer-cheap / implementer / reviewer / final-reviewer, no model param.
+Preflight: shared files/interfaces — T1→T2/T4 synth_song,SAMPLE_RATE ok; T3→T4 Bars ok; T2,T3,T4→T5 ok; T5→T6 JSON dict ok; T5 cli.py→T7 adds install cmd ok; T6→T7 run.main ok. Each task self-consistent. Clean.
+Task 1: review round 1 → 2 Important (synth rendering untested; lead only on 1st bar of section). Fix round 1 dispatched to implementer a59dc67d60a604f93. Minor ignored (ruff-format of plan md accepted).
+Task 1: complete (commits adcb468..c0170a2, review clean after 1 fix round)
+Task 2: complete (commits c0170a2..6e89bbf, review clean). MPS==CPU (act diff 1.6e-5); 194s song: MPS 0.61s infer, CPU 1.90s. Parked minor: no test on downbeat_activation values (in [0,1], higher at true downbeats) — add in Task 3 or 5.
+Task 3: review round 1 → 2 Important (tests don't isolate count/length rules; activation window untested) + minor (empty beats must raise). Fix round 1 sent to implementer acaefa42e5fc3ade4.
+Task 3: complete (commits 6e89bbf..0350e71, review clean after 1 fix round). Thresholds: 10% of median of 8 surrounding bars, activation>=0.5 ±2 frames.
+Ruling: Task 4 deviations (extra G=8 margin rule; half-phrases at o+4 whenever phrases pass, half_conf=phrase_conf) accepted — spec defines half-phrase as 4-bar start that isn't 8-bar start, and the brief's literal rule can't hold — costs: retune if real tracks disagree.
+Task 4: complete (commits 0350e71..a8d2ace, review clean, 4 low parked). Values: THRESHOLD=1.0, MIN_BARS_8=16, MIN_BARS_4=8 (dead guard), NOVELTY_FLOOR=0.02, CONFIDENCE_SCALE=2.0, conf=1-exp(-score/2). Parked lows: MIN_BARS_4 dead; Bars.skipped merge untested; _weighted untested; 16-bar sections score ~1.05 vs 1.0 (needs local real-track check, results stay out of repo).
+Ruling: Task 5 BLOCKED on noise test — confident_bars treats a 1-beat 'meter' as valid. Decision: meter < 2 → no confident bars (a bar needs ≥2 beats; spec focus 3: noise gives no bars). Cost if wrong: loses 1-beat 'bars' that are never musical. Task 5 handed to implementer (sonnet) to fix bars.py test-first in its own commit, then finish Task 5 from the uncommitted files.
+Task 5: complete (commits a8d2ace..0c62e01: 97c9e6b Task 3 meter<2 fix, acababa Task 5, 0c62e01 atomic cache + CacheError). Wrong label: Task 5 'cheap' was blocked (needed Task 3 change) → implementer. Cache fix commit (0c62e01) not separately re-reviewed; covered by final review. Parked: noise test can't assert meter None (detector output varies).
+Task 6: review round 1 → 3 Medium test-strength gaps + OSError catch + shared builders. Fix round 1 sent to a62b0acb66839a722. Parked: FPS_VALUES only 25/23.976/29.97 DF — check real strings in Task 8.
+Task 6: complete (commits 0c62e01..5bc0b7f; fix round was tests + one OSError catch, verified by 6 mutation checks, no separate re-review).
+Task 7: complete (commits 5bc0b7f..33e895f, review clean; lows parked: install CLI untested, __file__ fallback → Task 8, no __name__ guard is correct). Task 8 needs Honza's go-ahead (closes his open Resolve project).
+Final review: fix wave done (3e9b01c, b6e1d76), issues filed. Concern: odd-bar e2e test is loose (spans within 10s of odd bar or last 4s).
