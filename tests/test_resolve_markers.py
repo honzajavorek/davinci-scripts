@@ -2,7 +2,13 @@ import pytest
 from analysis_builders import analysis, level
 from fake_resolve import FakeMediaPoolItem, FakeTimelineItem
 
-from davinci_scripts.resolve.markers import Marker, parse_fps, pick_clips, plan_markers
+from davinci_scripts.resolve.markers import (
+    Marker,
+    parse_fps,
+    pick_clips,
+    plan_markers,
+    summary_line,
+)
 
 
 def test_plan_markers_priority():
@@ -61,3 +67,21 @@ def test_pick_clips_by_page():
     assert pick_clips("edit", [], [pool, pool]) == [pool]
     assert pick_clips("edit", [FakeTimelineItem(None), FakeTimelineItem(a)], []) == [a]
     assert pick_clips("media", [], [None, pool]) == [pool]
+
+
+def test_summary_lists_skipped_spans_per_level_without_duplicates():
+    result = analysis(
+        level("bar", [1.0], skipped=[(32.0, 39.0), (32.0, 39.0)]),
+        level("phrase", [], skipped=[(0.0, 10.0)]),
+    )
+    line = summary_line("Clip", result, {}, 0)
+    assert line == (
+        "Clip: no markers; meter 4; skipped bar 0:32–0:39, phrase 0:00–0:10; "
+        "0 foreign markers skipped"
+    )
+
+
+def test_summary_without_bars_says_so():
+    result = {**analysis(), "meter": None}
+    line = summary_line("Clip", result, {"beat": 2}, 1)
+    assert line == "Clip: beat 2; no bars found; 1 foreign marker skipped"

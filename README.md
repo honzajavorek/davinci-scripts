@@ -11,7 +11,7 @@ Puts markers on the beats of a music clip, so you can cut to the music.
 - **Yellow**: the start of a 4-bar group that isn't an 8-bar phrase.
 - **Red**: the start of an 8-bar phrase.
 
-Where a frame gets more than one kind, the higher one shows. Bars and phrases are only marked where the music is clear enough to be sure of them. Anywhere else (a pickup, an odd bar, a tempo change, a noisy passage) they are left out, and the rest of the track keeps them. Beats are always marked. The Console lists the stretches that were left out.
+Where a frame gets more than one kind, the higher one shows. Bars and phrases are only marked where the music is clear enough to be sure of them. Anywhere else (a pickup, an odd bar, a tempo change, a noisy passage) they are left out, and the rest of the track keeps them. Beats are always marked. The Console lists the stretches that were left out. Bar and phrase numbers count only the marked ones, so they can skip after an uncertain stretch.
 
 Select clips in the Media Pool, or on the Edit or Cut page select them on the timeline. Running the script again replaces its own markers and leaves the markers you added by hand alone.
 

@@ -85,12 +85,14 @@ def _clock(seconds: float) -> str:
 
 
 def _skipped_spans(analysis: dict) -> list[str]:
-    spans = {
-        (span["start"], span["end"])
-        for level in analysis["levels"]
-        for span in level["skipped"]
-    }
-    return [f"{_clock(start)}–{_clock(end)}" for start, end in sorted(spans)]
+    result = []
+    for level in analysis["levels"]:
+        spans = {(span["start"], span["end"]) for span in level["skipped"]}
+        result += [
+            f"{level['level']} {_clock(start)}–{_clock(end)}"
+            for start, end in sorted(spans)
+        ]
+    return result
 
 
 def summary_line(name: str, analysis: dict, added: dict, skipped_foreign: int) -> str:
@@ -98,10 +100,13 @@ def summary_line(name: str, analysis: dict, added: dict, skipped_foreign: int) -
     counts = ", ".join(
         f"{level} {added[level]}" for level in SUMMARY_ORDER if added.get(level)
     )
-    meter = "unknown" if analysis["meter"] is None else analysis["meter"]
-    skipped = ", ".join(_skipped_spans(analysis)) or "none"
+    if analysis["meter"] is None:
+        bars = "no bars found"
+    else:
+        skipped = ", ".join(_skipped_spans(analysis)) or "none"
+        bars = f"meter {analysis['meter']}; skipped {skipped}"
     plural = "" if skipped_foreign == 1 else "s"
     return (
-        f"{name}: {counts or 'no markers'}; meter {meter}; skipped {skipped}; "
+        f"{name}: {counts or 'no markers'}; {bars}; "
         f"{skipped_foreign} foreign marker{plural} skipped"
     )

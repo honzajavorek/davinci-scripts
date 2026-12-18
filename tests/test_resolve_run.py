@@ -148,7 +148,7 @@ def test_run_continues_after_failing_clip(monkeypatch):
 
     assert logs == [
         "First: failed: no audio stream",
-        "Second: beat 1, bar 1; meter 4; skipped 0:05–0:09; 0 foreign markers skipped",
+        "Second: beat 1, bar 1; meter 4; skipped bar 0:05–0:09; 0 foreign markers skipped",
     ]
     assert second.markers == {
         25: {**stored(bar_marker(25)), "note": "bar, confidence 0.50"},
