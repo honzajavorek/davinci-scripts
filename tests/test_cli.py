@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from click.testing import CliRunner
 from synth import synth_song, write_wav
@@ -88,8 +89,16 @@ def test_cli_corrupt_cache_exit_2(tmp_path, monkeypatch):
 def test_cli_serve(monkeypatch):
     calls = []
 
+    def fake_analysis(path, use_cache):
+        analyses.append((path, use_cache))
+        return {}
+
+    analyses = []
+    monkeypatch.setattr(cli, "_analysis", fake_analysis)
+
     def fake_serve(root, analyse):
         calls.append(root)
+        analyse(Path("song.wav"))
         return 2
 
     monkeypatch.setattr(cli, "serve", fake_serve)
@@ -97,3 +106,4 @@ def test_cli_serve(monkeypatch):
     assert result.exit_code == 0
     assert result.stdout.strip() == "handled 2 request(s)"
     assert calls == [cli.ROOT]
+    assert analyses == [(Path("song.wav"), True)]

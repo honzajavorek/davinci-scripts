@@ -1,9 +1,11 @@
 import json
 import os
 
+import pytest
 from analysis_builders import analysis, level
 
 from davinci_scripts.beats.audio import AudioError
+from davinci_scripts.beats.cache import CacheError
 from davinci_scripts.helper.otio import ERROR, SUMMARY
 from davinci_scripts.helper.serve import serve
 
@@ -114,6 +116,20 @@ def test_serve_logs_one_line_per_request(tmp_path, capsys):
     run(tmp_path, analyse=analyse, clock=clock)
     lines = capsys.readouterr().out.splitlines()
     assert lines == [f"{STEM}: result", f"{bad}: error"]
+
+
+@pytest.mark.parametrize("error", [CacheError("corrupt cache"), OSError("disk full")])
+def test_serve_cache_and_os_errors_give_error_results(tmp_path, error):
+    clock = Clock()
+    write_request(tmp_path, mtime=clock() - 10)
+
+    def analyse(path):
+        raise error
+
+    run(tmp_path, analyse=analyse, clock=clock)
+    markers = markers_of(tmp_path / "results" / f"{STEM}.otio")
+    assert [marker["name"] for marker in markers] == [ERROR]
+    assert markers[0]["metadata"]["Resolve_OTIO"]["Note"] == str(error)
 
 
 def test_serve_bad_csv_gets_error_result(tmp_path):
