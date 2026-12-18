@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-from synth import synth_noise, synth_song, write_wav
+from synth import fade, pad_silence, synth_noise, synth_song, write_wav
 
 from davinci_scripts.beats.analysis import analyze_file, build_analysis
 from davinci_scripts.beats.audio import SAMPLE_RATE
@@ -34,7 +34,7 @@ def test_build_analysis_shape():
     )
     analysis = build_analysis(4.0, detection, bars, phrases)
     assert analysis == {
-        "version": 1,
+        "version": 2,
         "duration": 4.0,
         "meter": 2,
         "levels": [
@@ -90,10 +90,7 @@ def test_analyze_song_with_odd_bar_skips_bars_only_near_it(detector, tmp_path):
     odd = song.downbeats[20]
     skipped = levels["bar"]["skipped"]
     assert skipped != []
-    tail = analysis["duration"] - 4  # the song's last bar is cut short
-    assert all(
-        abs(span["start"] - odd) < 10 or span["start"] > tail for span in skipped
-    )
+    assert all(abs(span["start"] - odd) < 10 for span in skipped)
 
 
 def test_build_analysis_without_meter_or_bars():
@@ -128,3 +125,62 @@ def test_build_analysis_without_meter_or_bars():
             ("phrase", 0.0),
         ]
     ]
+
+
+def _beats_and_bars(analysis: dict) -> tuple[list[float], list[float]]:
+    levels = {level["level"]: level for level in analysis["levels"]}
+    return levels["beat"]["times"], levels["bar"]["times"]
+
+
+def _analyze(song, tmp_path, detector) -> dict:
+    path = tmp_path / "song.wav"
+    write_wav(path, song.signal, song.sr)
+    return analyze_file(path, detector)
+
+
+def _assert_beats_match(times, song, start, end):
+    expected = song.beats[(song.beats >= start) & (song.beats < end)]
+    detected = np.array([t for t in times if start <= t < end])
+    assert len(detected) == len(expected)
+    assert np.abs(detected - expected).max() < 0.05
+
+
+def test_analyze_song_with_silent_head_and_tail_marks_only_the_music(
+    detector, tmp_path
+):
+    song = pad_silence(synth_song(bars=16), head=3.0, tail=3.0)
+    beats, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
+    assert beats != [] and bars != []
+    for times in (beats, bars):
+        assert min(times) >= song.music_start - 0.05
+        assert max(times) <= song.music_end - 0.05
+    _assert_beats_match(beats, song, song.music_start, song.music_end - 0.05)
+    assert len(bars) >= 14
+
+
+def test_analyze_song_with_silent_tail_marks_nothing_after_the_music(
+    detector, tmp_path
+):
+    song = synth_song(bars=16)
+    beats, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
+    assert max(beats) <= song.music_end - 0.05
+    assert max(bars) <= song.music_end - 0.05
+
+
+def test_analyze_song_with_fades_marks_no_beats_where_it_is_quiet(detector, tmp_path):
+    fade_length = 8.0
+    quiet = 0.04 * fade_length  # a linear fade is below -30 dB for 3.2 % of its length
+    song = pad_silence(
+        fade(synth_song(bars=16), fade_in=fade_length, fade_out=fade_length),
+        head=2.0,
+        tail=1.0,
+    )
+    beats, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
+    for times in (beats, bars):
+        assert min(times) >= song.music_start + quiet - 0.1 - 0.05
+        assert max(times) <= song.music_end - 0.05
+    # the beat inside the quiet start of the fade-in is gone, the later ones stay
+    assert all(t > song.music_start + 0.1 for t in beats)
+    _assert_beats_match(
+        beats, song, song.music_start + quiet + 0.1, song.music_end - quiet - 0.1
+    )

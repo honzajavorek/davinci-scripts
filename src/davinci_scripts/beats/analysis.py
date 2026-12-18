@@ -6,8 +6,9 @@ from davinci_scripts.beats.audio import SAMPLE_RATE, load_audio
 from davinci_scripts.beats.bars import Bars, Span, confident_bars
 from davinci_scripts.beats.detect import Detection, Detector
 from davinci_scripts.beats.phrases import Phrases, bar_features, find_phrases
+from davinci_scripts.beats.sound import sounding_span, trim_detection
 
-ANALYSIS_VERSION = 1
+ANALYSIS_VERSION = 2
 
 
 def _spans(spans: list[Span]) -> list[dict]:
@@ -50,7 +51,9 @@ def build_analysis(
 def analyze_file(path: Path, detector: Detector) -> dict:
     """Decode the audio of a file and run the whole analysis on it"""
     signal = load_audio(Path(path))
-    detection = detector(signal, SAMPLE_RATE)
+    detection = trim_detection(
+        detector(signal, SAMPLE_RATE), sounding_span(signal, SAMPLE_RATE)
+    )
     bars = confident_bars(
         detection.beats,
         detection.downbeats,
