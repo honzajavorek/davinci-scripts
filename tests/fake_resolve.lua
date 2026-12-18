@@ -86,7 +86,10 @@ function F.world(page, root)
 
   function project:GetMediaPool() return pool end
   function project:GetCurrentTimeline() return self.current end
+  project.set_calls = 0
   function project:SetCurrentTimeline(timeline)
+    assert(timeline ~= nil, "SetCurrentTimeline(nil)")
+    self.set_calls = self.set_calls + 1
     self.current = timeline
     return true
   end

@@ -35,6 +35,25 @@ function M.stem(run, index, clip_fps, frames, timeline_fps)
   return table.concat({ run, index, dashed(clip_fps), frames, dashed(timeline_fps) }, "__")
 end
 
+M.ROOT_SUFFIX = "/Movies/davinci-scripts/"
+
+-- Resolve's tables may be lists or keyed by anything: values in key order when keys are numbers
+local function values(t)
+  local keys, numeric = {}, true
+  for key in pairs(t or {}) do
+    table.insert(keys, key)
+    numeric = numeric and type(key) == "number"
+  end
+  if numeric then
+    table.sort(keys)
+  end
+  local result = {}
+  for _, key in ipairs(keys) do
+    table.insert(result, t[key])
+  end
+  return result
+end
+
 local function sorted_frames(markers)
   local frames = {}
   for frame in pairs(markers) do
@@ -52,12 +71,12 @@ function M.pick_clips(page, timeline_items, pool_items)
       table.insert(clips, clip)
     end
   end
-  if (page == "edit" or page == "cut") and timeline_items and #timeline_items > 0 then
-    for _, item in ipairs(timeline_items) do
+  if (page == "edit" or page == "cut") and timeline_items and next(timeline_items) ~= nil then
+    for _, item in ipairs(values(timeline_items)) do
       add(item:GetMediaPoolItem())
     end
   else
-    for _, clip in ipairs(pool_items or {}) do
+    for _, clip in ipairs(values(pool_items)) do
       add(clip)
     end
   end
@@ -81,8 +100,9 @@ end
 
 function M.apply(clip, planned)
   local foreign = {}
-  for _, frame in ipairs(sorted_frames(clip:GetMarkers())) do
-    local marker = clip:GetMarkers()[frame]
+  local existing = clip:GetMarkers()
+  for _, frame in ipairs(sorted_frames(existing)) do
+    local marker = existing[frame]
     if marker.customData == TAG then
       clip:DeleteMarkerAtFrame(frame)
     else
@@ -139,14 +159,19 @@ local function import_one(project, pool, original, job, name, path)
     local added, skipped = M.apply(job.clip, result.planned)
     return M.summary_line(name, added, result.summary, skipped)
   end)
-  pool:DeleteTimelines({ timeline })
-  if original then
-    project:SetCurrentTimeline(original)
+  if not ok then
+    line = name .. ": " .. tostring(line)
   end
-  if ok then
-    return line
+  local cleaned, problem = pcall(function()
+    pool:DeleteTimelines({ timeline })
+    if original then
+      project:SetCurrentTimeline(original)
+    end
+  end)
+  if not cleaned then
+    line = line .. " (could not clean up the temporary timeline: " .. tostring(problem) .. ")"
   end
-  return name .. ": " .. tostring(line)
+  return line
 end
 
 local function wait_for(jobs, env)
@@ -169,7 +194,7 @@ local function wait_for(jobs, env)
   end
 end
 
-local function export_requests(pool, clips, env, timeline_fps, lines)
+local function export_requests(pool, clips, env, run, timeline_fps, lines)
   local jobs = {}
   for index, clip in ipairs(clips) do
     local name = clip:GetName()
@@ -177,7 +202,7 @@ local function export_requests(pool, clips, env, timeline_fps, lines)
     if path == nil or path == "" then
       table.insert(lines, name .. ": skipped, it has no file")
     else
-      local stem = M.stem(env.run, index, clip:GetClipProperty("FPS"), clip:GetClipProperty("Frames"), timeline_fps)
+      local stem = M.stem(run, index, clip:GetClipProperty("FPS"), clip:GetClipProperty("Frames"), timeline_fps)
       local request = env.root .. "requests/" .. stem .. ".csv"
       if pool:ExportMetadata(request, { clip }) then
         table.insert(jobs, { clip = clip, name = name, stem = stem, result = env.root .. "results/" .. stem .. ".otio" })
@@ -193,14 +218,21 @@ function M.run(resolve, env)
   local project = resolve:GetProjectManager():GetCurrentProject()
   local pool = project:GetMediaPool()
   local original = project:GetCurrentTimeline()
-  local timeline_items = original and original:GetSelectedClips() or nil
-  local clips = M.pick_clips(resolve:GetCurrentPage(), timeline_items, pool:GetSelectedClips())
+  local page = resolve:GetCurrentPage()
+  local timeline_items = nil
+  if original and (page == "edit" or page == "cut") and original.GetSelectedClips then
+    local ok, selected = pcall(function()
+      return original:GetSelectedClips()
+    end)
+    timeline_items = ok and selected or nil
+  end
+  local clips = M.pick_clips(page, timeline_items, pool:GetSelectedClips())
   if #clips == 0 then
     return { "Select clips in the Media Pool or on the timeline first." }
   end
-  env.run = env.uuid()
+  local run = env.uuid()
   local lines = {}
-  local jobs = export_requests(pool, clips, env, project:GetSetting("timelineFrameRate"), lines)
+  local jobs = export_requests(pool, clips, env, run, project:GetSetting("timelineFrameRate"), lines)
   if not wait_for(jobs, env) then
     table.insert(lines, HELPER_TIMEOUT)
     return lines
@@ -241,7 +273,7 @@ function M.main()
       error("Cannot find the home folder: os.getenv is not available in this Resolve")
     end
     local env = {
-      root = os.getenv("HOME") .. "/Movies/davinci-scripts/",
+      root = os.getenv("HOME") .. M.ROOT_SUFFIX,
       fileexists = bmd.fileexists,
       wait = bmd.wait,
       uuid = function()

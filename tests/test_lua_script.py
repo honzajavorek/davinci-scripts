@@ -204,3 +204,135 @@ def test_temp_timeline_deleted_and_current_restored_when_add_fails(lua):
     """)
     assert out[0].startswith("clip.wav: ")
     assert out[1:] == (1, True)
+
+
+def test_pick_clips_handles_dict_like_resolve_tables(lua):
+    out = lua.execute("""
+        local a, b = F.clip("a.wav"), F.clip("b.wav")
+        local items = {[3] = F.item(a), [7] = F.item(b)}
+        local from_items = M.pick_clips("edit", items, {})
+        local from_pool = M.pick_clips("media", {}, {[2] = a, [5] = b})
+        return #from_items, from_items[1]:GetName(), from_items[2]:GetName(), #from_pool, from_pool[2]:GetName()
+    """)
+    assert out == (2, "a.wav", "b.wav", 2, "b.wav")
+
+
+def test_apply_reads_markers_once(lua):
+    calls = lua.execute("""
+        local clip = F.clip("a.wav", {markers = {[8] = {name = "x", customData = ""}, [9] = {name = "y", customData = ""}}})
+        local n = 0
+        local get = clip.GetMarkers
+        clip.GetMarkers = function(self) n = n + 1; return get(self) end
+        M.apply(clip, {{frame = 1, name = "Beat", note = ""}, {frame = 2, name = "Beat", note = ""}})
+        return n
+    """)
+    assert calls == 1
+
+
+def test_apply_with_float_frame_keys(lua):
+    out = lua.execute("""
+        local clip = F.clip("a.wav", {markers = {[3.0] = {name = "Beat", customData = "davinci-scripts:beats"}}})
+        local added = M.apply(clip, {{frame = 3.0, name = "Bar 1", note = ""}})
+        return added.bar, clip:GetMarkers()[3].name
+    """)
+    assert out == (1, "Bar 1")
+
+
+def test_run_survives_timeline_without_get_selected_clips(lua):
+    out = lua.execute("""
+        local w = F.world("edit")
+        w.pool.selected = {F.clip("clip.wav")}
+        w.project.current = {GetName = function() return "mine" end}
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        return lines[1]
+    """)
+    assert out == "clip.wav: beat 1"
+
+
+def test_run_survives_failing_get_selected_clips(lua):
+    out = lua.execute("""
+        local w = F.world("cut")
+        w.pool.selected = {F.clip("clip.wav")}
+        w.project.current = {GetSelectedClips = function() error("nope") end}
+        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))[1]
+    """)
+    assert out == "clip.wav: beat 1"
+
+
+def test_run_without_current_timeline_never_restores_nil(lua):
+    out = lua.execute("""
+        local w = F.world("media")
+        w.pool.selected = {F.clip("clip.wav")}
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        return lines[1], w.project.set_calls
+    """)
+    assert out == ("clip.wav: beat 1", 0)
+
+
+def test_cleanup_failures_become_notes_and_other_clips_continue(lua):
+    out = lua.execute("""
+        local w = F.world("media")
+        local a, b = F.clip("a.wav"), F.clip("b.wav")
+        w.pool.selected = {a, b}
+        w.project.current = F.timeline("mine")
+        w.pool.DeleteTimelines = function() error("cannot delete") end
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        return #lines, lines[1], lines[2], b:GetMarkers()[2].name
+    """)
+    assert out[0] == 2
+    assert out[1].startswith("a.wav: beat 1") and "cannot delete" in out[1]
+    assert out[2].startswith("b.wav: beat 1")
+    assert out[3] == "Beat"
+
+
+def test_import_returning_nil_is_reported(lua):
+    lines = lua.execute("""
+        local w = F.world("media")
+        w.pool.selected = {F.clip("clip.wav")}
+        local env = w.env()
+        local import = w.pool.ImportTimelineFromFile
+        w.pool.ImportTimelineFromFile = function() return nil end
+        w.fs[w.root .. "results/run1__1__25__1000__24.otio"] = true
+        return M.run(w.resolve, env)
+    """)
+    assert py(lines) == ["clip.wav: Resolve could not import the result"]
+
+
+def test_export_failure_is_reported(lua):
+    lines = lua.execute("""
+        local w = F.world("media")
+        w.pool.selected = {F.clip("clip.wav")}
+        w.pool.ExportMetadata = function() return false end
+        return M.run(w.resolve, w.env())
+    """)
+    assert py(lines) == ["clip.wav: Resolve could not write the request"]
+
+
+def test_partial_timeout_imports_nothing(lua):
+    out = lua.execute("""
+        local w = F.world("media")
+        local a, b = F.clip("a.wav"), F.clip("b.wav")
+        w.pool.selected = {a, b}
+        w.answer("run1__1__25__1000__24", {[2] = {name = "Beat", note = ""}})
+        local lines = M.run(w.resolve, w.env())
+        return #lines, #w.imports, next(a:GetMarkers()) == nil
+    """)
+    assert out == (1, 0, True)
+
+
+def test_foreign_count_reaches_summary_line(lua):
+    line = lua.execute("""
+        local w = F.world("media")
+        w.pool.selected = {F.clip("clip.wav", {markers = {[2] = {name = "Mine", customData = ""}}})}
+        return M.run(w.resolve, w.env(function(world, stem)
+            world.answer(stem, {[2] = {name = "Beat", note = ""}, [4] = {name = "Beat", note = ""}})
+        end))[1]
+    """)
+    assert line == "clip.wav: beat 1; 1 foreign marker skipped"
+
+
+def test_root_matches_helper_root(lua):
+    from davinci_scripts.helper.serve import ROOT
+
+    suffix = lua.eval("M.ROOT_SUFFIX")
+    assert str(Path.home()) + suffix == str(ROOT) + "/"
