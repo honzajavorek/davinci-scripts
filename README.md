@@ -28,10 +28,12 @@ uv sync
 uv run davinci-scripts install
 ```
 
+It also starts a small background helper that does the analysis for the script.
+
 Two Finder windows open. In them, Option-drag *Beat Markers.lua* into the *Utility* folder (create it if it's missing). Then restart DaVinci Resolve.
 
 After updating the repo, run `uv run davinci-scripts install` again and drag the script again.
 
 ## Use
 
-Select the clips, then choose *Workspace → Scripts → Beat Markers*. A window shows one line per clip.
+Select the clips in the timeline (Edit or Cut page), or in the Media Pool if nothing is selected in the timeline, then choose *Workspace → Scripts → Beat Markers*. A window shows one line per clip.
