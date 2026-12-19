@@ -30,7 +30,7 @@ Doubled tempo (beats twice too fast) isn't handled: not seen to cost bars on the
 
 Per stretch of confident bars of at least 8 bars:
 
-- Change at each bar: cosine distance between the mean features of the bar before and the bar itself (the same log-mel and chroma features as now). Robust z-score over the stretch: `(x − median) / (1.4826 × MAD)`.
+- Change at each bar: cosine distance between the mean features of the bar before and the bar itself (the same log-mel and chroma features as now). Robust z-score over the stretch: `(x − median) / (1.4826 × MAD)`, with a small floor on the MAD. Before the distance, each feature is z-scored over the stretch, and features that hardly vary (under 1% of their level) are left out.
 - Peaks: bars whose z is positive and the highest within 2 bars either side.
 - If no peak reaches z 1.5, the stretch has no clear structure: no phrases there, reported as skipped.
 - Otherwise each peak votes its z for its position mod 8 in the stretch. Fold the votes to mod 4 and take the best position: half-phrases fall there every 4 bars. Phrases take whichever of that position and the one 4 bars later got more votes, every 8 bars.

@@ -34,7 +34,7 @@ def test_build_analysis_shape():
     )
     analysis = build_analysis(4.0, detection, bars, phrases)
     assert analysis == {
-        "version": 3,
+        "version": 4,
         "duration": 4.0,
         "meter": 2,
         "levels": [

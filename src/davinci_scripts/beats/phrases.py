@@ -1,4 +1,4 @@
-"""Group confident bars into phrases and half-phrases by structural novelty"""
+"""Group confident bars into phrases and half-phrases by the strongest changes"""
 
 from dataclasses import dataclass
 
@@ -11,7 +11,6 @@ from davinci_scripts.beats.bars import Bars, Span
 N_MELS = 64
 N_FFT = 2048
 HOP = 512
-WINDOW_BARS = 4
 
 
 def _chroma(power: torch.Tensor, sr: int) -> torch.Tensor:
@@ -50,11 +49,11 @@ def bar_features(signal: np.ndarray, sr: int, starts: np.ndarray) -> np.ndarray:
     return out
 
 
-MIN_BARS_8 = 16
-MIN_BARS_4 = 8
-THRESHOLD = 1.0  # z-score gap that counts as structure
-NOVELTY_FLOOR = 0.02  # cosine distances below this spread are noise
-CONFIDENCE_SCALE = 2.0
+MIN_BARS = 8
+MIN_PEAK_Z = 1.5  # a stretch whose strongest change is below this has no structure
+PEAK_RADIUS = 2  # a peak is the highest change within this many bars either side
+MIN_MAD = 1e-6  # exactly repeating bars have no spread, which would divide by zero
+MIN_VARIATION = 0.01  # columns varying less than this share of their level are noise
 
 
 @dataclass(frozen=True)
@@ -64,13 +63,6 @@ class Phrases:
     skipped: list[Span]
     phrase_confidence: float
     half_confidence: float
-
-
-@dataclass(frozen=True)
-class _Grouping:
-    offset: int
-    score: float
-    group: int
 
 
 def _stretches(confident: np.ndarray) -> list[tuple[int, int]]:
@@ -88,70 +80,72 @@ def _stretches(confident: np.ndarray) -> list[tuple[int, int]]:
     return ranges
 
 
-def _cosine_distance(a: np.ndarray, b: np.ndarray) -> float:
-    return float(1 - a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+def _normalised(features: np.ndarray) -> np.ndarray | None:
+    """Z-score each feature over the stretch, dropping columns that hardly vary
 
-
-def novelty(features: np.ndarray) -> np.ndarray:
-    """Z-scored change between the 4 bars before and after each bar, NaN at the edges"""
-    n = len(features)
-    out = np.full(n, np.nan)
-    for b in range(WINDOW_BARS, n - WINDOW_BARS + 1):
-        before = features[b - WINDOW_BARS : b].mean(axis=0)
-        after = features[b : b + WINDOW_BARS].mean(axis=0)
-        out[b] = _cosine_distance(before, after)
-    valid = ~np.isnan(out)
-    if not valid.any():
-        return out
-    spread = max(float(out[valid].std()), NOVELTY_FLOOR)
-    return (out - out[valid].mean()) / spread
-
-
-def offset_score(z: np.ndarray, group: int, offset: int) -> float:
-    """Mean novelty on bars at `offset` (mod group) minus the mean elsewhere"""
-    valid = ~np.isnan(z)
-    on = valid & (np.arange(len(z)) % group == offset)
-    if not on.any() or on.sum() == valid.sum():
-        return -np.inf
-    return float(z[on].mean() - z[valid & ~on].mean())
-
-
-def _best_offset(z: np.ndarray, group: int) -> tuple[int, float]:
-    scores = [offset_score(z, group, o) for o in range(group)]
-    best = int(np.argmax(scores))
-    return best, scores[best]
-
-
-def _eight_bar(z: np.ndarray) -> _Grouping | None:
-    """Offset of 8-bar phrases; the half-way point must be clearly quieter"""
-    offset, score = _best_offset(z, 8)
-    middle = offset_score(z, 8, (offset + 4) % 8)
-    if score >= THRESHOLD and score - middle >= THRESHOLD:
-        return _Grouping(offset, score, 8)
-    return None
-
-
-def _four_bar(z: np.ndarray) -> _Grouping | None:
-    offset, score = _best_offset(z, 4)
-    return _Grouping(offset, score, 4) if score >= THRESHOLD else None
-
-
-def group_stretch(features: np.ndarray) -> _Grouping | None:
-    """Pick 8-bar or else 4-bar grouping for one stretch of confident bars"""
-    n = len(features)
-    if n < MIN_BARS_4:
+    Without this, a few loud log-mel bands would dominate the cosine distance.
+    """
+    level = np.abs(features.mean(axis=0))
+    spread = features.std(axis=0)
+    varies = spread > MIN_VARIATION * np.maximum(level, 1e-9)
+    if not varies.any():
         return None
-    z = novelty(features)
-    if n >= MIN_BARS_8:
-        grouping = _eight_bar(z)
-        if grouping:
-            return grouping
-    return _four_bar(z)
+    return (features[:, varies] - features[:, varies].mean(axis=0)) / spread[varies]
 
 
-def confidence(score: float) -> float:
-    """Squash a score to 0-1"""
-    return float(1 - np.exp(-max(score, 0.0) / CONFIDENCE_SCALE))
+def bar_changes(features: np.ndarray) -> np.ndarray | None:
+    """Cosine distance between each bar and the one before it, from the second bar on"""
+    normalised = _normalised(features)
+    if normalised is None:
+        return None
+    before, after = normalised[:-1], normalised[1:]
+    norms = np.linalg.norm(before, axis=1) * np.linalg.norm(after, axis=1)
+    similarity = np.einsum("ij,ij->i", before, after) / np.maximum(norms, 1e-9)
+    return 1 - similarity
+
+
+def robust_z(values: np.ndarray) -> np.ndarray:
+    """(x - median) / (1.4826 * MAD)"""
+    median = np.median(values)
+    mad = max(float(np.median(np.abs(values - median))), MIN_MAD)
+    return (values - median) / (1.4826 * mad)
+
+
+def find_peaks(z: np.ndarray) -> list[int]:
+    """Bars with a positive z that is the highest within PEAK_RADIUS bars either side"""
+    return [
+        b
+        for b in range(1, len(z))
+        if z[b] > 0 and z[b] == z[max(0, b - PEAK_RADIUS) : b + PEAK_RADIUS + 1].max()
+    ]
+
+
+@dataclass(frozen=True)
+class _Placement:
+    half_offset: int  # bar position mod 4 of half-phrases
+    offset: int  # bar position mod 8 of phrases
+    confidence: float
+
+
+def place_stretch(features: np.ndarray) -> _Placement | None:
+    """Where phrases fall in one stretch of confident bars, None without structure"""
+    if len(features) < MIN_BARS:
+        return None
+    changes = bar_changes(features)
+    if changes is None:
+        return None
+    z = np.concatenate([[0.0], robust_z(changes)])  # bar 0 has no bar before it
+    peaks = find_peaks(z)
+    if not peaks or max(z[b] for b in peaks) < MIN_PEAK_Z:
+        return None
+    votes = np.zeros(8)
+    for b in peaks:
+        votes[b % 8] += z[b]
+    folded = votes[:4] + votes[4:]
+    half = int(np.argmax(folded))
+    offset = half if votes[half] >= votes[half + 4] else half + 4
+    best, second = np.sort(folded)[::-1][:2]
+    return _Placement(half, offset, float((best - second) / best))
 
 
 def _stretch_end(bars: Bars, j: int) -> float:
@@ -175,8 +169,7 @@ def _merge_spans(spans: list[Span]) -> list[Span]:
 class _Found:
     phrases: list[float]
     halves: list[float]
-    phrase_weights: list[tuple[float, int]]
-    half_weights: list[tuple[float, int]]
+    weights: list[tuple[float, int]]
     skipped: list[Span]
 
 
@@ -185,34 +178,25 @@ def _weighted(items: list[tuple[float, int]]) -> float:
     return sum(c * w for c, w in items) / total if total else 0.0
 
 
-def _place(found: _Found, times: np.ndarray, grouping: _Grouping) -> None:
-    weight = len(times)
-    conf = confidence(grouping.score)
-    on = times[grouping.offset :: grouping.group]
-    if grouping.group == 8:
-        found.phrases.extend(on.tolist())
-        found.halves.extend(times[(grouping.offset + 4) % 8 :: 8].tolist())
-        found.phrase_weights.append((conf, weight))
-    else:
-        found.halves.extend(on.tolist())
-    found.half_weights.append((conf, weight))
-
-
 def find_phrases(bars: Bars, features: np.ndarray) -> Phrases:
     """Find 8-bar phrases and 4-bar half-phrases within stretches of confident bars"""
     if len(features) != len(bars.starts):
         raise ValueError("features and bars differ in length")
-    found = _Found([], [], [], [], list(bars.skipped))
+    found = _Found([], [], [], list(bars.skipped))
     for i, j in _stretches(bars.confident):
-        grouping = group_stretch(features[i:j])
-        if grouping is None:
+        placement = place_stretch(features[i:j])
+        times = bars.starts[i:j]
+        if placement is None:
             found.skipped.append((float(bars.starts[i]), _stretch_end(bars, j)))
-        else:
-            _place(found, bars.starts[i:j], grouping)
+            continue
+        found.phrases.extend(times[placement.offset :: 8].tolist())
+        found.halves.extend(times[placement.half_offset :: 4].tolist())
+        found.weights.append((placement.confidence, len(times)))
+    confidence = _weighted(found.weights)
     return Phrases(
         np.array(sorted(found.phrases)),
         np.array(sorted(found.halves)),
         _merge_spans(found.skipped),
-        _weighted(found.phrase_weights),
-        _weighted(found.half_weights),
+        confidence,
+        confidence,
     )

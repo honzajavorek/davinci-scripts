@@ -10,7 +10,7 @@ from davinci_scripts.beats.halftime import fill_half_time
 from davinci_scripts.beats.phrases import Phrases, bar_features, find_phrases
 from davinci_scripts.beats.sound import sounding_span, trim_detection
 
-ANALYSIS_VERSION = 3
+ANALYSIS_VERSION = 4
 
 
 def _spans(spans: list[Span]) -> list[dict]:

@@ -1,6 +1,7 @@
 """Synthetic songs with known beats, for testing beat tracking"""
 
 import wave
+from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -108,6 +109,56 @@ class _Drums:
     crash: np.ndarray
 
 
+@dataclass
+class _Plan:
+    """How a song's bars are laid out in sections, and which bars are busier"""
+
+    bars: int
+    section_bars: int | None = None
+    intro_bars: int = 0
+    half_time_bars: range | None = None
+    section_starts: list[int] | None = None  # bars after the intro, uneven sections
+    busy_bars: frozenset[int] = frozenset()  # a snare fill in the bar
+    busy_groups: frozenset[tuple[int, int]] = frozenset()  # (section, 4-bar group)
+    subtle: bool = False  # sections differ by their chord only, in a steady chord
+
+
+def _section_position(plan: _Plan, bar: int) -> tuple[int, int]:
+    """Section number and the bar's index in it, `bar` counted after the intro"""
+    if plan.section_starts:
+        section = bisect_right(plan.section_starts, bar) - 1
+        return section, bar - plan.section_starts[section]
+    if plan.section_bars:
+        return bar // plan.section_bars, bar % plan.section_bars
+    return 0, bar
+
+
+def _root(plan: _Plan, section: int, in_section: int, bar: int) -> int:
+    progression = PROGRESSIONS[section % len(PROGRESSIONS)]
+    if plan.subtle:  # one chord for the whole section
+        return progression[0] + section
+    if plan.section_starts:
+        return progression[in_section % len(progression)]
+    return progression[(bar % (plan.section_bars or plan.bars)) % len(progression)]
+
+
+def _render_extras(
+    signal: np.ndarray,
+    sr: int,
+    beat: float,
+    start: int,
+    n: int,
+    drums: _Drums,
+    fill: bool,
+    dense_hats: bool,
+) -> None:
+    for k in range(n * 2):
+        if fill:  # a snare fill over the second half of the bar
+            _add(signal, (start + n / 2 + k * 0.25) * beat, 0.3 * drums.snare, sr)
+        if dense_hats:  # a denser hat pattern for the 4-bar group
+            _add(signal, (start + k * 0.5) * beat, 0.3 * drums.hat, sr)
+
+
 def _render_bar(
     signal: np.ndarray,
     sr: int,
@@ -115,31 +166,33 @@ def _render_bar(
     start: int,
     n: int,
     bar: int,
-    section_bars: int | None,
-    bars: int,
+    plan: _Plan,
     drums: _Drums,
-    intro_bars: int = 0,
-    half_time: bool = False,
 ) -> None:
     bar_t = start * beat
-    if bar < intro_bars:  # intro: drums only
+    if bar < plan.intro_bars:  # intro: drums only
         _render_drums(signal, sr, beat, start, n, drums)
         return
-    bar -= intro_bars
-    section = bar // section_bars if section_bars else 0
-    bright = section % 2 == 1
-    progression = PROGRESSIONS[section % len(PROGRESSIONS)]
-    root = progression[(bar % (section_bars or bars)) % len(progression)]
+    bar -= plan.intro_bars
+    section, in_section = _section_position(plan, bar)
+    bright = section % 2 == 1 and not plan.subtle
+    root = _root(plan, section, in_section, bar)
+    half_time = plan.half_time_bars is not None and bar + plan.intro_bars in (
+        plan.half_time_bars
+    )
     parts = 2 if half_time else 1  # half-time: stabs every other beat, not every bar
     for k in range(parts):
         part_t = bar_t + k * n * beat / parts
         _add(signal, part_t, 0.5 * _chord(root, n * beat / parts, sr, bright), sr)
         _add(signal, part_t, 0.8 * _bass(root, n * beat / parts, sr), sr)
-    if section_bars and bar % section_bars == 0:
+    if (plan.section_starts or plan.section_bars) and in_section == 0:
         _add(signal, bar_t, 0.5 * drums.crash, sr)
     if bright:
         _add(signal, bar_t, 0.3 * _lead(root, n * beat, sr), sr)
     _render_drums(signal, sr, beat, start, n, drums, half_time)
+    fill = bar + plan.intro_bars in plan.busy_bars
+    dense_hats = (section, in_section // 4) in plan.busy_groups
+    _render_extras(signal, sr, beat, start, n, drums, fill, dense_hats)
 
 
 def _render_drums(
@@ -173,6 +226,10 @@ def synth_song(
     odd_bars: dict[int, int] | None = None,
     intro_bars: int = 0,
     half_time_bars: range | None = None,
+    section_lengths: list[int] | None = None,
+    busy_fraction: float = 0.0,
+    fill_fraction: float = 0.0,
+    subtle_sections: bool = False,
     seed: int = 0,
 ) -> SynthSong:
     """Render a drum, bass and chord song and return it with its ground truth"""
@@ -185,28 +242,40 @@ def synth_song(
     beats = np.arange(total_beats) * beat
     bar_starts = pickup_beats + np.concatenate([[0], np.cumsum(layout)[:-1]])
     downbeats = bar_starts * beat
-    sections = (
-        np.arange(intro_bars, bars, section_bars) if section_bars else np.array([], int)
+    section_bar_starts = (
+        list(np.cumsum([0, *section_lengths[:-1]])) if section_lengths else None
     )
+    if section_bar_starts:
+        sections = intro_bars + np.array(section_bar_starts, int)
+    elif section_bars:
+        sections = np.arange(intro_bars, bars, section_bars)
+    else:
+        sections = np.array([], int)
+    busy_rng = np.random.default_rng(seed + 1000)  # apart from the drum rng
+    busy_groups = {
+        (i, g)
+        for i in range(len(section_lengths or []))
+        for g in range(section_lengths[i] // 4)
+        if busy_rng.random() < busy_fraction
+    }
+    busy_bars = set(np.flatnonzero(busy_rng.random(bars) < fill_fraction).tolist())
     section_starts = downbeats[sections]
 
     drums = _Drums(_kick(sr), _snare(sr, rng), _hat(sr, rng), _crash(sr, rng))
     for i in range(pickup_beats):  # pickup: a snare roll
         _add(signal, beats[i], 0.6 * drums.snare, sr)
+    plan = _Plan(
+        bars,
+        section_bars,
+        intro_bars,
+        half_time_bars,
+        section_bar_starts,
+        frozenset(busy_bars),
+        frozenset(busy_groups),
+        subtle_sections,
+    )
     for bar, (start, n) in enumerate(zip(bar_starts, layout, strict=True)):
-        _render_bar(
-            signal,
-            sr,
-            beat,
-            start,
-            n,
-            bar,
-            section_bars,
-            bars,
-            drums,
-            intro_bars,
-            half_time_bars is not None and bar in half_time_bars,
-        )
+        _render_bar(signal, sr, beat, start, n, bar, plan, drums)
 
     peak = np.abs(signal).max()
     signal = (0.9 * signal / peak).astype(np.float32)
