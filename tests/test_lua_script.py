@@ -52,9 +52,11 @@ def test_stem(lua):
 
 def test_color_for_names(lua):
     colors = lua.eval(
-        '{M.color_for("Beat"), M.color_for("Bar 3"), M.color_for("4 bars"), M.color_for("Phrase 2")}'
+        '{M.color_for("Bar 3"), M.color_for("4 bars"), M.color_for("Phrase 2")}'
     )
-    assert py(colors) == ["Cream", "Sky", "Yellow", "Red"]
+    assert py(colors) == ["Sky", "Yellow", "Red"]
+    with pytest.raises(LuaError, match="Unknown marker name"):
+        lua.eval('M.color_for("Beat")')
     with pytest.raises(LuaError):
         lua.eval('M.color_for("Other")')
 
@@ -62,13 +64,13 @@ def test_color_for_names(lua):
 def test_read_result_splits_summary_and_error(lua):
     out = lua.execute("""
         local r = M.read_result({
-            [10] = {name = "Beat", note = "n1"},
+            [10] = {name = "Bar 1", note = "n1"},
             [5] = {name = "davinci-scripts:summary", note = "meter 4"},
             [7] = {name = "davinci-scripts:error", note = "boom"},
         })
         return #r.planned, r.planned[1].frame, r.planned[1].name, r.planned[1].note, r.summary, r.err
     """)
-    assert out == (1, 10, "Beat", "n1", "meter 4", "boom")
+    assert out == (1, 10, "Bar 1", "n1", "meter 4", "boom")
 
 
 def test_apply_replaces_own_markers(lua):
@@ -78,22 +80,33 @@ def test_apply_replaces_own_markers(lua):
         }})
         local added, skipped = M.apply(clip, {
             {frame = 0, name = "Phrase 1", note = "x"},
-            {frame = 3, name = "Beat", note = "y"},
+            {frame = 3, name = "Bar 1", note = "y"},
             {frame = 6, name = "Bar 2", note = "z"},
-            {frame = 9, name = "Beat", note = "w"},
+            {frame = 9, name = "Bar 3", note = "w"},
         })
         local m = clip:GetMarkers()
-        return added.beat, added.bar, added.phrase, added["half-phrase"], skipped,
+        return added.bar, added.phrase, added["half-phrase"], skipped,
                m[0].color, m[6].color, m[9].customData, m[3].note, m[0].duration
     """)
-    assert out == (2, 1, 1, None, 0, "Red", "Sky", "davinci-scripts:beats", "y", 1)
+    assert out == (3, 1, None, 0, "Red", "Sky", "davinci-scripts:beats", "y", 1)
+
+
+def test_apply_deletes_beat_markers_from_earlier_runs(lua):
+    out = lua.execute("""
+        local clip = F.clip("a.wav", {markers = {
+            [7] = {name = "Beat", color = "Cream", customData = "davinci-scripts:beats"},
+        }})
+        local added, skipped = M.apply(clip, {})
+        return F.count(clip:GetMarkers()), added.bar, skipped
+    """)
+    assert out == (0, None, 0)
 
 
 def test_apply_keeps_foreign_marker(lua):
     out = lua.execute("""
         local clip = F.clip("a.wav", {markers = {[25] = {name = "Mine", color = "Blue", customData = ""}}})
-        local added, skipped = M.apply(clip, {{frame = 25, name = "Beat", note = "x"}, {frame = 26, name = "Beat", note = "x"}})
-        return skipped, clip:GetMarkers()[25].name, added.beat
+        local added, skipped = M.apply(clip, {{frame = 25, name = "Bar 1", note = "x"}, {frame = 26, name = "Bar 1", note = "x"}})
+        return skipped, clip:GetMarkers()[25].name, added.bar
     """)
     assert out == (1, "Mine", 1)
 
@@ -101,17 +114,17 @@ def test_apply_keeps_foreign_marker(lua):
 def test_apply_raises_when_add_fails(lua):
     with pytest.raises(LuaError):
         lua.execute(
-            """M.apply(F.clip("a.wav", {fail_add = true}), {{frame = 1, name = "Beat", note = ""}})"""
+            """M.apply(F.clip("a.wav", {fail_add = true}), {{frame = 1, name = "Bar 1", note = ""}})"""
         )
 
 
 def test_summary_line(lua):
     line = lua.eval(
-        'M.summary_line("clip.wav", {beat = 120, bar = 30, phrase = 4}, "meter 4; skipped none", 1)'
+        'M.summary_line("clip.wav", {bar = 30, phrase = 4}, "meter 4; skipped none", 1)'
     )
     assert (
         line
-        == "clip.wav: beat 120, bar 30, phrase 4; meter 4; skipped none; 1 foreign marker skipped"
+        == "clip.wav: bar 30, phrase 4; meter 4; skipped none; 1 foreign marker skipped"
     )
 
 
@@ -125,7 +138,7 @@ def test_run_nothing_selected(lua):
 
 RESULT = """{
     [0] = {name = "Phrase 1", note = "phrase"},
-    [10] = {name = "Beat", note = "beat"},
+    [10] = {name = "Bar 1", note = "bar"},
     [20] = {name = "Bar 2", note = "bar"},
     [99] = {name = "davinci-scripts:summary", note = "meter 4; skipped none"},
 }"""
@@ -144,7 +157,7 @@ def test_run_marks_clip_end_to_end(lua):
     """)
     stem = "run1__1__29.97-DF__24"
     assert out == (
-        "clip.wav: beat 1, bar 1, phrase 1; meter 4; skipped none",
+        "clip.wav: bar 2, phrase 1; meter 4; skipped none",
         1,
         f"/r/requests/{stem}.csv",
         f"/r/results/{stem}.otio",
@@ -186,12 +199,12 @@ def test_error_result_is_reported_and_other_clips_marked(lua):
             if string.find(stem, "^run1__1__") then
                 world.answer(stem, {[0] = {name = "davinci-scripts:error", note = "no audio"}})
             else
-                world.answer(stem, {[4] = {name = "Beat", note = "b"}})
+                world.answer(stem, {[4] = {name = "Bar 1", note = "b"}})
             end
         end))
         return lines[1], lines[2], F.count(bad:GetMarkers()) == 0, good:GetMarkers()[4].name
     """)
-    assert out == ("bad.wav: no audio", "good.wav: beat 1", True, "Beat")
+    assert out == ("bad.wav: no audio", "good.wav: bar 1", True, "Bar 1")
 
 
 def test_temp_timeline_deleted_and_current_restored_when_add_fails(lua):
@@ -224,7 +237,7 @@ def test_apply_reads_markers_once(lua):
         local n = 0
         local get = clip.GetMarkers
         clip.GetMarkers = function(self) n = n + 1; return get(self) end
-        M.apply(clip, {{frame = 1, name = "Beat", note = ""}, {frame = 2, name = "Beat", note = ""}})
+        M.apply(clip, {{frame = 1, name = "Bar 1", note = ""}, {frame = 2, name = "Bar 1", note = ""}})
         return n
     """)
     assert calls == 1
@@ -244,10 +257,10 @@ def test_run_survives_timeline_without_get_selected_clips(lua):
         local w = F.world("edit")
         w.pool.selected = {F.clip("clip.wav")}
         w.project.current = {GetName = function() return "mine" end}
-        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))
         return lines[1]
     """)
-    assert out == "clip.wav: beat 1"
+    assert out == "clip.wav: bar 1"
 
 
 def test_run_survives_failing_get_selected_clips(lua):
@@ -255,19 +268,19 @@ def test_run_survives_failing_get_selected_clips(lua):
         local w = F.world("cut")
         w.pool.selected = {F.clip("clip.wav")}
         w.project.current = {GetSelectedClips = function() error("nope") end}
-        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))[1]
+        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))[1]
     """)
-    assert out == "clip.wav: beat 1"
+    assert out == "clip.wav: bar 1"
 
 
 def test_run_without_current_timeline_never_restores_nil(lua):
     out = lua.execute("""
         local w = F.world("media")
         w.pool.selected = {F.clip("clip.wav")}
-        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))
         return lines[1], w.project.set_calls
     """)
-    assert out == ("clip.wav: beat 1", 0)
+    assert out == ("clip.wav: bar 1", 0)
 
 
 def test_cleanup_failures_become_notes_and_other_clips_continue(lua):
@@ -277,13 +290,13 @@ def test_cleanup_failures_become_notes_and_other_clips_continue(lua):
         w.pool.selected = {a, b}
         w.project.current = F.timeline("mine")
         w.pool.DeleteTimelines = function() error("cannot delete") end
-        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))
         return #lines, lines[1], lines[2], b:GetMarkers()[2].name
     """)
     assert out[0] == 2
-    assert out[1].startswith("a.wav: beat 1") and "cannot delete" in out[1]
-    assert out[2].startswith("b.wav: beat 1")
-    assert out[3] == "Beat"
+    assert out[1].startswith("a.wav: bar 1") and "cannot delete" in out[1]
+    assert out[2].startswith("b.wav: bar 1")
+    assert out[3] == "Bar 1"
 
 
 def test_import_returning_nil_is_reported(lua):
@@ -313,7 +326,7 @@ def test_partial_timeout_imports_nothing(lua):
         local w = F.world("media")
         local a, b = F.clip("a.wav"), F.clip("b.wav")
         w.pool.selected = {a, b}
-        w.answer("run1__1__25__24", {[2] = {name = "Beat", note = ""}})
+        w.answer("run1__1__25__24", {[2] = {name = "Bar 1", note = ""}})
         local lines = M.run(w.resolve, w.env())
         return #lines, #w.imports, F.count(a:GetMarkers()) == 0
     """)
@@ -325,10 +338,10 @@ def test_foreign_count_reaches_summary_line(lua):
         local w = F.world("media")
         w.pool.selected = {F.clip("clip.wav", {markers = {[2] = {name = "Mine", customData = ""}}})}
         return M.run(w.resolve, w.env(function(world, stem)
-            world.answer(stem, {[2] = {name = "Beat", note = ""}, [4] = {name = "Beat", note = ""}})
+            world.answer(stem, {[2] = {name = "Bar 1", note = ""}, [4] = {name = "Bar 1", note = ""}})
         end))[1]
     """)
-    assert line == "clip.wav: beat 1; 1 foreign marker skipped"
+    assert line == "clip.wav: bar 1; 1 foreign marker skipped"
 
 
 def test_root_matches_helper_root(lua):
@@ -345,7 +358,7 @@ def test_failing_delete_still_restores_the_timeline(lua):
         local original = F.timeline("mine")
         w.project.current = original
         w.pool.DeleteTimelines = function() error("cannot delete") end
-        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))
+        local lines = M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))
         return lines[1], w.project.current == original
     """)
     assert "cannot delete" in out[0]
@@ -357,9 +370,9 @@ def test_unknown_index_on_timeline_userdata_is_survived(lua):
         local w = F.world("edit")
         w.pool.selected = {F.clip("clip.wav")}
         w.project.current = setmetatable({}, {__index = function() error("no such member") end})
-        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Beat", note = ""}}) end))[1]
+        return M.run(w.resolve, w.env(function(world, stem) world.answer(stem, {[2] = {name = "Bar 1", note = ""}}) end))[1]
     """)
-    assert out == "clip.wav: beat 1"
+    assert out == "clip.wav: bar 1"
 
 
 @pytest.mark.parametrize("name", sorted(FPS_VALUES))
@@ -379,7 +392,6 @@ def test_color_for_accepts_every_planned_marker_name(lua):
     )
     markers = plan_markers(result, 24.0, 1000)
     assert {marker.level for marker in markers} == {
-        "beat",
         "bar",
         "half-phrase",
         "phrase",
@@ -400,10 +412,10 @@ def test_resolve_tables_with_flags_are_read_as_lists(lua):
         local clips = M.pick_clips("media", F.flagged({}), pool)
         local from_items = M.pick_clips("edit", items, {})
         local empty = M.pick_clips("edit", F.flagged({}), F.flagged({}))
-        local result = M.read_result(F.flagged({[3] = {name = "Beat", note = "n"}}))
-        local added = M.apply(b, {{frame = 3, name = "Beat", note = ""}})
+        local result = M.read_result(F.flagged({[3] = {name = "Bar 1", note = "n"}}))
+        local added = M.apply(b, {{frame = 3, name = "Bar 1", note = ""}})
         return #clips, clips[2]:GetName(), #from_items, #empty, #result.planned,
-               added.beat, b:GetMarkers()[4].name, b:GetMarkers()[5]
+               added.bar, b:GetMarkers()[4].name, b:GetMarkers()[5]
     """)
     assert out == (2, "b.wav", 2, 0, 1, 1, "Mine", None)
 
@@ -414,10 +426,10 @@ def test_run_with_flagged_selection_end_to_end(lua):
         w.pool.selected = {F.clip("clip.wav")}
         w.project.current = F.timeline("mine")
         return M.run(w.resolve, w.env(function(world, stem)
-            world.answer(stem, {[2] = {name = "Beat", note = ""}})
+            world.answer(stem, {[2] = {name = "Bar 1", note = ""}})
         end))[1]
     """)
-    assert line == "clip.wav: beat 1"
+    assert line == "clip.wav: bar 1"
 
 
 def test_main_opens_no_window_and_prints_lines(lua):

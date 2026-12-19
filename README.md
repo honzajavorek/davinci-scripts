@@ -4,14 +4,13 @@ Scripts for DaVinci Resolve. They work with the free version, including the one 
 
 ## Beat Markers
 
-Puts markers on the beats of a music clip, so you can cut to the music.
+Puts markers on the bars and phrases of a music clip, so you can cut to the music. Single beats aren't marked.
 
-- **Cream**: every beat.
 - **Sky**: the first beat of each bar.
 - **Yellow**: the start of a 4-bar group that isn't an 8-bar phrase.
 - **Red**: the start of an 8-bar phrase.
 
-Where a frame gets more than one kind, the higher one shows. Bars and phrases are only marked where the music is clear enough to be sure of them. Anywhere else (a pickup, an odd bar, a tempo change, a noisy passage) they are left out, and the rest of the track keeps them. Beats are always marked. The notification lists the stretches that were left out. Bar and phrase numbers count only the marked ones, so they can skip after an uncertain stretch.
+Where a frame gets more than one kind, the higher one shows. Bars and phrases are only marked where the music is clear enough to be sure of them. Anywhere else (a pickup, an odd bar, a tempo change, a noisy passage) they are left out, and the rest of the track keeps them. The notification lists the stretches that were left out. Bar and phrase numbers count only the marked ones, so they can skip after an uncertain stretch.
 
 Running the script again replaces its own markers and leaves the markers you added by hand alone.
 

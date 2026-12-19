@@ -2,17 +2,23 @@ import subprocess
 
 import pytest
 
-from davinci_scripts.helper.notify import failure, message, show
+from davinci_scripts.helper.markers import Marker
+from davinci_scripts.helper.notify import failure, level_counts, message, show
+
+
+def test_level_counts_has_no_beat_level():
+    markers = [Marker(1, "Sky", "Bar 1", "bar, confidence 1.00", "bar")]
+    assert level_counts(markers) == {"bar": 1, "half-phrase": 0, "phrase": 0}
 
 
 def test_message_success():
     title, body = message(
         "song.wav",
-        {"beat": 2, "bar": 1, "half-phrase": 0, "phrase": 1},
+        {"bar": 1, "half-phrase": 0, "phrase": 1},
         "meter 4; skipped none",
     )
     assert title == "Beat Markers: song.wav"
-    assert body == "beat 2, bar 1, half-phrase 0, phrase 1\nmeter 4; skipped none"
+    assert body == "bar 1, half-phrase 0, phrase 1\nmeter 4; skipped none"
 
 
 def test_message_error():

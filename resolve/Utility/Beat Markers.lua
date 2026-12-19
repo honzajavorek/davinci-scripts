@@ -1,4 +1,4 @@
--- Beat Markers: marks the beats, bars and phrases of the selected clips.
+-- Beat Markers: marks the bars and phrases of the selected clips.
 -- Exports a request per clip, waits for the helper's result, imports it as a
 -- temporary timeline and copies its markers onto the clip.
 
@@ -7,12 +7,10 @@ local M = {}
 local TAG = "davinci-scripts:beats"
 local SUMMARY = "davinci-scripts:summary"
 local ERROR = "davinci-scripts:error"
-local LEVELS = { "beat", "bar", "half-phrase", "phrase" }
+local LEVELS = { "bar", "half-phrase", "phrase" }
 
 local function level_for(name)
-  if name == "Beat" then
-    return "beat"
-  elseif name == "4 bars" then
+  if name == "4 bars" then
     return "half-phrase"
   elseif string.find(name, "^Bar %d+$") then
     return "bar"
@@ -22,7 +20,7 @@ local function level_for(name)
   error("Unknown marker name: " .. tostring(name))
 end
 
-local COLORS = { beat = "Cream", bar = "Sky", ["half-phrase"] = "Yellow", phrase = "Red" }
+local COLORS = { bar = "Sky", ["half-phrase"] = "Yellow", phrase = "Red" }
 
 function M.color_for(name)
   return COLORS[level_for(name)]

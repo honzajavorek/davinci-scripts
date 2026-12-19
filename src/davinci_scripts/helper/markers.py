@@ -5,10 +5,10 @@ from dataclasses import dataclass
 
 TAG = "davinci-scripts:beats"
 
-COLORS = {"beat": "Cream", "bar": "Sky", "half-phrase": "Yellow", "phrase": "Red"}
+COLORS = {"bar": "Sky", "half-phrase": "Yellow", "phrase": "Red"}
 
 # Highest priority first: where levels share a frame, the first one wins
-PRIORITY = ("phrase", "half-phrase", "bar", "beat")
+PRIORITY = ("phrase", "half-phrase", "bar")
 
 # Resolve's FPS strings; fractional rates are n * 1000 / 1001
 FPS_VALUES = {
@@ -82,8 +82,6 @@ def frames_from_timecode(tc: str, fps_name: str) -> int:
 
 
 def _name(level: str, index: int) -> str:
-    if level == "beat":
-        return "Beat"
     if level == "bar":
         return f"Bar {index + 1}"
     if level == "half-phrase":

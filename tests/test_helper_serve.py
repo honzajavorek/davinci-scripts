@@ -77,7 +77,7 @@ def test_serve_handles_request(tmp_path):
     markers = markers_of(tmp_path / "results" / f"{STEM}.otio")
     names = [marker["name"] for marker in markers]
     assert "Bar 1" in names
-    assert names.count("Beat") == 2
+    assert "Beat" not in names
     assert names[-1] == SUMMARY
 
 
@@ -274,7 +274,7 @@ def test_result_uses_duration_tc_for_frames(tmp_path):
     write_request(tmp_path, mtime=clock() - 10)
 
     def analyse(path):
-        return analysis(level("beat", [97.9, 98.0, 99.0]))
+        return analysis(level("bar", [97.9, 98.0, 99.0]))
 
     run(tmp_path, analyse=analyse, clock=clock)
     markers = markers_of(tmp_path / "results" / f"{STEM}.otio")

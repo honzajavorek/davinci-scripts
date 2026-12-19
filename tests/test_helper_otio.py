@@ -39,7 +39,7 @@ def test_marker_timeline_fractional_rate_start():
     assert t["global_start_time"]["value"] == 108000
     rate = 30000 / 1001
     t = marker_timeline(
-        [Marker(2, "Cream", "Beat", "beat, confidence 1.00", "beat")],
+        [Marker(2, "Sky", "Bar 1", "bar, confidence 1.00", "bar")],
         "x",
         frames=10,
         rate=rate,
@@ -63,14 +63,14 @@ def test_error_timeline():
 
 
 def test_timeline_is_json_serialisable():
-    markers = [Marker(1, "Cream", "Beat", "beat, confidence 1.00", "beat")]
+    markers = [Marker(1, "Sky", "Bar 1", "bar, confidence 1.00", "bar")]
     json.dumps(marker_timeline(markers, "x", frames=5, rate=25.0))
     json.dumps(error_timeline("x", rate=25.0))
 
 
 def test_timeline_has_exactly_resolve_export_keys():
     t = marker_timeline(
-        [Marker(1, "Cream", "Beat", "beat, confidence 1.00", "beat")],
+        [Marker(1, "Sky", "Bar 1", "bar, confidence 1.00", "bar")],
         "x",
         frames=5,
         rate=25.0,

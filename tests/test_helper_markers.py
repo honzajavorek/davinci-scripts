@@ -20,19 +20,23 @@ def test_plan_markers_priority():
     assert plan_markers(result, 25.0, 1000) == [
         Marker(25, "Red", "Phrase 1", "phrase, confidence 0.25", "phrase"),
         Marker(50, "Sky", "Bar 2", "bar, confidence 0.75", "bar"),
-        Marker(75, "Cream", "Beat", "beat, confidence 1.00", "beat"),
     ]
+
+
+def test_beats_are_not_marked():
+    result = analysis(level("beat", [1.0, 2.0, 3.0]))
+    assert plan_markers(result, 25.0, 1000) == []
 
 
 def test_plan_markers_frame_rounding_and_bounds():
     # 23.976 fps, 240-frame clip: 9.98 s is frame 239, 10.0 s is frame 240 (dropped)
     ntsc = parse_fps("23.976")
-    beats = analysis(level("beat", [0.0, 1.0, 2.0, 9.98, 10.0]))
-    assert [m.frame for m in plan_markers(beats, ntsc, 240)] == [0, 24, 48, 239]
+    bars = analysis(level("bar", [0.0, 1.0, 2.0, 9.98, 10.0]))
+    assert [m.frame for m in plan_markers(bars, ntsc, 240)] == [0, 24, 48, 239]
 
     # 25 fps: 0.52 s is frame 13, 1.234 s is frame 31, -0.04 s is dropped
-    beats25 = analysis(level("beat", [-0.04, 0.52, 1.234]))
-    assert [m.frame for m in plan_markers(beats25, 25.0, 100)] == [13, 31]
+    bars25 = analysis(level("bar", [-0.04, 0.52, 1.234]))
+    assert [m.frame for m in plan_markers(bars25, 25.0, 100)] == [13, 31]
 
 
 def test_bar_numbering_counts_confident_bars():
