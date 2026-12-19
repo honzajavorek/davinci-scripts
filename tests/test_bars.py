@@ -7,6 +7,11 @@ from davinci_scripts.beats.bars import confident_bars
 FPS = 50.0
 
 
+def _bars(beats, downbeats, activation, frame_rate, inserted=None):
+    flags = np.zeros(len(downbeats), dtype=bool) if inserted is None else inserted
+    return confident_bars(beats, downbeats, activation, frame_rate, flags)
+
+
 def _activation(song, weak=(), seconds=None):
     n = int((seconds or len(song.signal) / song.sr) * FPS) + 10
     act = np.zeros(n)
@@ -16,7 +21,7 @@ def _activation(song, weak=(), seconds=None):
 
 
 def _run(song, **kw):
-    return confident_bars(song.beats, song.downbeats, _activation(song, **kw), FPS)
+    return _bars(song.beats, song.downbeats, _activation(song, **kw), FPS)
 
 
 def test_steady_song_all_confident():
@@ -55,7 +60,7 @@ def test_weak_activation_skipped():
 
 
 def test_no_downbeats():
-    bars = confident_bars(np.array([0.5, 1.0]), np.array([]), np.zeros(10), FPS)
+    bars = _bars(np.array([0.5, 1.0]), np.array([]), np.zeros(10), FPS)
     assert len(bars.starts) == 0
     assert bars.meter is None
     assert bars.confidence == 0.0
@@ -70,7 +75,7 @@ def _spikes(frames, value=0.9, n=2000):
 def test_wrong_beat_count_alone_is_skipped():
     song = synth_song(bars=16)
     beats = np.delete(song.beats, 4 * 10 + 2)  # a dropped beat in bar 10
-    bars = confident_bars(beats, song.downbeats, _activation(song), FPS)
+    bars = _bars(beats, song.downbeats, _activation(song), FPS)
     assert list(np.flatnonzero(~bars.confident)) == [10]
 
 
@@ -79,7 +84,7 @@ def test_wrong_length_alone_is_skipped():
     downbeats = song.downbeats.copy()
     downbeats[10] -= 0.25  # same beat counts, bars 9 and 10 are 12.5 % off
     act = _spikes(np.round(downbeats * FPS).astype(int))
-    bars = confident_bars(song.beats, downbeats, act, FPS)
+    bars = _bars(song.beats, downbeats, act, FPS)
     assert list(np.flatnonzero(~bars.confident)) == [9, 10]
     assert bars.skipped == [(downbeats[9], downbeats[11])]
 
@@ -88,28 +93,47 @@ def test_wrong_length_alone_is_skipped():
 def test_activation_window(offset, expected):
     song = synth_song(bars=16)
     act = _spikes(np.round(song.downbeats * FPS).astype(int) + offset)
-    bars = confident_bars(song.beats, song.downbeats, act, FPS)
+    bars = _bars(song.beats, song.downbeats, act, FPS)
     assert bars.confident.all() == expected
     assert bars.confident.any() == expected
 
 
 def test_truncated_final_bar_skipped():
     song = synth_song(bars=8)
-    bars = confident_bars(song.beats[:-3], song.downbeats, _activation(song), FPS)
+    bars = _bars(song.beats[:-3], song.downbeats, _activation(song), FPS)
     assert list(np.flatnonzero(~bars.confident)) == [7]
     assert bars.skipped == [(song.downbeats[7], song.downbeats[7] + 2.0)]
 
 
 def test_downbeats_without_beats_fail():
     with pytest.raises(ValueError):
-        confident_bars(np.array([]), np.array([1.0]), np.zeros(100), FPS)
+        _bars(np.array([]), np.array([1.0]), np.zeros(100), FPS)
 
 
 def test_one_beat_per_bar_has_no_confident_bars():
     beats = downbeats = np.arange(0.0, 5.0, 0.5)  # every beat is a downbeat
     act = _spikes(np.round(downbeats * FPS).astype(int))
-    bars = confident_bars(beats, downbeats, act, FPS)
+    bars = _bars(beats, downbeats, act, FPS)
     assert bars.meter is None
     assert not bars.confident.any()
     assert bars.confidence == 0.0
     assert bars.skipped == [(0.0, 5.0)]
+
+
+def test_inserted_downbeat_skips_the_activation_rule():
+    song = synth_song(bars=16)
+    act = _activation(song)
+    act[round(song.downbeats[5] * FPS)] = 0.0  # no activation at all there
+    plain = _bars(song.beats, song.downbeats, act, FPS)
+    assert list(np.flatnonzero(~plain.confident)) == [5]
+    inserted = np.arange(16) == 5
+    bars = _bars(song.beats, song.downbeats, act, FPS, inserted=inserted)
+    assert bars.confident.all()
+
+
+def test_inserted_downbeat_still_needs_fitting_beats_and_length():
+    song = synth_song(bars=16, odd_bars={5: 2})
+    act = _activation(song)
+    inserted = np.arange(16) == 5
+    bars = _bars(song.beats, song.downbeats, act, FPS, inserted=inserted)
+    assert list(np.flatnonzero(~bars.confident)) == [5]

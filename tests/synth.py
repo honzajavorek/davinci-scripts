@@ -119,6 +119,7 @@ def _render_bar(
     bars: int,
     drums: _Drums,
     intro_bars: int = 0,
+    half_time: bool = False,
 ) -> None:
     bar_t = start * beat
     if bar < intro_bars:  # intro: drums only
@@ -129,18 +130,31 @@ def _render_bar(
     bright = section % 2 == 1
     progression = PROGRESSIONS[section % len(PROGRESSIONS)]
     root = progression[(bar % (section_bars or bars)) % len(progression)]
-    _add(signal, bar_t, 0.5 * _chord(root, n * beat, sr, bright), sr)
-    _add(signal, bar_t, 0.8 * _bass(root, n * beat, sr), sr)
+    parts = 2 if half_time else 1  # half-time: stabs every other beat, not every bar
+    for k in range(parts):
+        part_t = bar_t + k * n * beat / parts
+        _add(signal, part_t, 0.5 * _chord(root, n * beat / parts, sr, bright), sr)
+        _add(signal, part_t, 0.8 * _bass(root, n * beat / parts, sr), sr)
     if section_bars and bar % section_bars == 0:
         _add(signal, bar_t, 0.5 * drums.crash, sr)
     if bright:
         _add(signal, bar_t, 0.3 * _lead(root, n * beat, sr), sr)
-    _render_drums(signal, sr, beat, start, n, drums)
+    _render_drums(signal, sr, beat, start, n, drums, half_time)
 
 
 def _render_drums(
-    signal: np.ndarray, sr: int, beat: float, start: int, n: int, drums: _Drums
+    signal: np.ndarray,
+    sr: int,
+    beat: float,
+    start: int,
+    n: int,
+    drums: _Drums,
+    half_time: bool = False,
 ) -> None:
+    if half_time:  # kick on 1, snare on 3, no hats: feels like half the tempo
+        _add(signal, start * beat, drums.kick, sr)
+        _add(signal, (start + n // 2) * beat, 0.8 * drums.snare, sr)
+        return
     for k in range(n):
         t = (start + k) * beat
         strong = k == 0 or (k == 2 and n == 4)
@@ -158,6 +172,7 @@ def synth_song(
     pickup_beats: int = 0,
     odd_bars: dict[int, int] | None = None,
     intro_bars: int = 0,
+    half_time_bars: range | None = None,
     seed: int = 0,
 ) -> SynthSong:
     """Render a drum, bass and chord song and return it with its ground truth"""
@@ -180,7 +195,17 @@ def synth_song(
         _add(signal, beats[i], 0.6 * drums.snare, sr)
     for bar, (start, n) in enumerate(zip(bar_starts, layout, strict=True)):
         _render_bar(
-            signal, sr, beat, start, n, bar, section_bars, bars, drums, intro_bars
+            signal,
+            sr,
+            beat,
+            start,
+            n,
+            bar,
+            section_bars,
+            bars,
+            drums,
+            intro_bars,
+            half_time_bars is not None and bar in half_time_bars,
         )
 
     peak = np.abs(signal).max()

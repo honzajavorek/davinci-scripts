@@ -23,7 +23,7 @@ class Bars:
     confidence: float
 
 
-def _bar_ends(starts: np.ndarray, beats: np.ndarray) -> np.ndarray:
+def bar_ends(starts: np.ndarray, beats: np.ndarray) -> np.ndarray:
     """End of each bar; the last one ends one beat after its last beat"""
     last_beats = beats[beats >= starts[-1]]
     if len(last_beats) > 1:
@@ -38,8 +38,14 @@ def _bar_ends(starts: np.ndarray, beats: np.ndarray) -> np.ndarray:
     return np.append(starts[1:], tail)
 
 
-def _beat_counts(starts: np.ndarray, ends: np.ndarray, beats: np.ndarray) -> np.ndarray:
+def beat_counts(starts: np.ndarray, ends: np.ndarray, beats: np.ndarray) -> np.ndarray:
     return np.array([np.sum((beats >= s) & (beats < e)) for s, e in zip(starts, ends)])
+
+
+def usual_count(counts: np.ndarray) -> int:
+    """The most common beat count per bar; a tie goes to the smaller count"""
+    tally = Counter(counts.tolist())
+    return min(tally, key=lambda count: (-tally[count], count))
 
 
 def _length_ok(lengths: np.ndarray) -> np.ndarray:
@@ -84,22 +90,28 @@ def confident_bars(
     downbeats: np.ndarray,
     downbeat_activation: np.ndarray,
     frame_rate: float,
+    inserted: np.ndarray,
 ) -> Bars:
-    """Flag each bar as confident or not; a pickup before the first downbeat is no bar"""
+    """Flag each bar as confident or not; a pickup before the first downbeat is no bar
+
+    `inserted` flags the downbeats that were added, not detected: they have no activation to check.
+    """
     starts = np.asarray(downbeats, dtype=float)
+    if len(inserted) != len(starts):
+        raise ValueError("one inserted flag per downbeat")
     if len(starts) == 0:
         return Bars(starts, np.zeros(0, dtype=bool), None, [], 0.0)
     beats = np.asarray(beats, dtype=float)
     if len(beats) == 0:
         raise ValueError("downbeats without any beats")
-    ends = _bar_ends(starts, beats)
-    counts = _beat_counts(starts, ends, beats)
-    meter = Counter(counts.tolist()).most_common(1)[0][0]
+    ends = bar_ends(starts, beats)
+    counts = beat_counts(starts, ends, beats)
+    meter = usual_count(counts)
     confident = (
         (counts == meter)
         & (meter >= MIN_METER)
         & _length_ok(ends - starts)
-        & _activation_ok(starts, downbeat_activation, frame_rate)
+        & (_activation_ok(starts, downbeat_activation, frame_rate) | inserted)
     )
     return Bars(
         starts,

@@ -1,14 +1,16 @@
 """Turn detected beats, bars and phrases into the analysis JSON"""
 
+from dataclasses import replace
 from pathlib import Path
 
 from davinci_scripts.beats.audio import SAMPLE_RATE, load_audio
 from davinci_scripts.beats.bars import Bars, Span, confident_bars
 from davinci_scripts.beats.detect import Detection, Detector
+from davinci_scripts.beats.halftime import fill_half_time
 from davinci_scripts.beats.phrases import Phrases, bar_features, find_phrases
 from davinci_scripts.beats.sound import sounding_span, trim_detection
 
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 
 
 def _spans(spans: list[Span]) -> list[dict]:
@@ -54,11 +56,14 @@ def analyze_file(path: Path, detector: Detector) -> dict:
     detection = trim_detection(
         detector(signal, SAMPLE_RATE), sounding_span(signal, SAMPLE_RATE)
     )
+    beats, downbeats, inserted = fill_half_time(detection.beats, detection.downbeats)
+    detection = replace(detection, beats=beats, downbeats=downbeats)
     bars = confident_bars(
         detection.beats,
         detection.downbeats,
         detection.downbeat_activation,
         detection.frame_rate,
+        inserted=inserted,
     )
     features = bar_features(signal, SAMPLE_RATE, bars.starts)
     phrases = find_phrases(bars, features)

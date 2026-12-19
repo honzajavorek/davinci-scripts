@@ -34,7 +34,7 @@ def test_build_analysis_shape():
     )
     analysis = build_analysis(4.0, detection, bars, phrases)
     assert analysis == {
-        "version": 2,
+        "version": 3,
         "duration": 4.0,
         "meter": 2,
         "levels": [
@@ -184,3 +184,41 @@ def test_analyze_song_with_fades_marks_no_beats_where_it_is_quiet(detector, tmp_
     _assert_beats_match(
         beats, song, song.music_start + quiet + 0.1, song.music_end - quiet - 0.1
     )
+
+
+def test_analyze_song_with_half_time_section_keeps_the_bar_grid(detector, tmp_path):
+    song = synth_song(bars=40, section_bars=8, half_time_bars=range(8, 32))
+    _, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
+    # the detector reports half the tempo there; yet every true bar start has a bar within 0.05 s, section included
+    for downbeat in song.downbeats[:40]:
+        assert min(abs(t - downbeat) for t in bars) < 0.05, downbeat
+
+
+def test_analyze_song_without_half_time_has_all_bars(detector, tmp_path):
+    song = synth_song(bars=40, section_bars=8)
+    _, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
+    for downbeat in song.downbeats[:40]:
+        assert min(abs(t - downbeat) for t in bars) < 0.05, downbeat
+
+
+def _stub_detector(beats, downbeats, activation):
+    def detect(signal, sr):
+        return Detection(beats, downbeats, activation, 50.0)
+
+    return detect
+
+
+def test_analyze_file_splits_a_doubled_bar_without_activation(tmp_path):
+    song = synth_song(bars=16)  # real audio, so the sound span covers the beats
+    path = tmp_path / "song.wav"
+    write_wav(path, song.signal, song.sr)
+    beats = song.beats[:48]  # 12 bars of 4 beats, 0.5 s apart
+    downbeats = np.array([b for i, b in enumerate(beats) if i % 4 == 0 and i != 20])
+    activation = np.zeros(int(len(song.signal) / song.sr * 50) + 10)
+    for t in downbeats:
+        activation[round(t * 50)] = 0.9  # none at the middle of the doubled bar
+    analysis = analyze_file(path, _stub_detector(beats, downbeats, activation))
+    bars = next(lvl for lvl in analysis["levels"] if lvl["level"] == "bar")
+    assert bars["times"] == pytest.approx(list(beats[::4]), abs=0.001)
+    assert bars["skipped"] == []
+    assert analysis["levels"][0]["times"] == pytest.approx(list(beats), abs=0.001)
