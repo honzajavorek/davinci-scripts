@@ -118,20 +118,24 @@ def _clock(seconds: float) -> str:
     return f"{whole // 60}:{whole % 60:02d}"
 
 
-def _skipped_spans(analysis: dict) -> list[str]:
-    result = []
-    for level in analysis["levels"]:
-        spans = {(span["start"], span["end"]) for span in level["skipped"]}
-        result += [
-            f"{level['level']} {_clock(start)}–{_clock(end)}"
-            for start, end in sorted(spans)
-        ]
-    return result
+def _level_spans(analysis: dict, name: str) -> set[tuple[float, float]]:
+    level = next(lvl for lvl in analysis["levels"] if lvl["level"] == name)
+    return {(span["start"], span["end"]) for span in level["skipped"]}
+
+
+def _clocks(spans) -> str:
+    return ", ".join(f"{_clock(start)}–{_clock(end)}" for start, end in sorted(spans))
 
 
 def analysis_note(analysis: dict) -> str:
     """The bars part of a clip's summary: the meter and the skipped spans"""
     if analysis["meter"] is None:
         return "no bars found"
-    skipped = ", ".join(_skipped_spans(analysis)) or "none"
-    return f"meter {analysis['meter']}; skipped {skipped}"
+    bar_gaps = _level_spans(analysis, "bar")
+    phrase_gaps = _level_spans(analysis, "phrase") - bar_gaps  # not the bar gaps again
+    parts = []
+    if bar_gaps:
+        parts.append(f"skipped bar {_clocks(bar_gaps)}")
+    if phrase_gaps:
+        parts.append(f"no phrases {_clocks(phrase_gaps)}")
+    return f"meter {analysis['meter']}; " + ("; ".join(parts) or "skipped none")

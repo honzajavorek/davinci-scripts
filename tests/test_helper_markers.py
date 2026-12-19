@@ -87,12 +87,24 @@ def test_analysis_note_with_meter():
     assert analysis_note(result) == "meter 4; skipped bar 1:00–1:15"
 
 
-def test_analysis_note_lists_skipped_spans_per_level_without_duplicates():
+def test_analysis_note_shows_bar_gaps_once_and_phrase_only_gaps_separately():
+    gaps = [(32.0, 39.0)]
     result = analysis(
-        level("bar", [1.0], skipped=[(32.0, 39.0), (32.0, 39.0)]),
-        level("phrase", [], skipped=[(0.0, 10.0)]),
+        level("bar", [1.0], skipped=gaps),
+        level("half-phrase", [], skipped=[*gaps, (0.0, 10.0)]),
+        level("phrase", [], skipped=[(0.0, 10.0), *gaps]),
     )
-    assert analysis_note(result) == ("meter 4; skipped bar 0:32–0:39, phrase 0:00–0:10")
+    assert (
+        analysis_note(result) == "meter 4; skipped bar 0:32–0:39; no phrases 0:00–0:10"
+    )
+
+
+def test_analysis_note_with_only_phrase_gaps():
+    result = analysis(
+        level("bar", [1.0]),
+        level("phrase", [], skipped=[(60.0, 70.0)]),
+    )
+    assert analysis_note(result) == "meter 4; no phrases 1:00–1:10"
 
 
 def test_analysis_note_without_skipped_spans():

@@ -51,8 +51,7 @@ def test_8_bar_sections():
     p = phrases_for(song)
     assert np.allclose(p.phrases, song.downbeats[::8], atol=0.01)
     assert np.allclose(p.half_phrases, song.downbeats[::4], atol=0.01)
-    assert p.phrase_confidence > 0.5
-    assert p.half_confidence == p.phrase_confidence
+    assert p.confidence > 0.5
     assert p.skipped == []
 
 
@@ -69,7 +68,7 @@ def test_no_structure_no_phrases():
     starts = np.arange(48) * 2.0
     p = find_phrases(Bars(starts, np.ones(48, bool), 4, [], 1.0), features)
     assert len(p.phrases) == 0 and len(p.half_phrases) == 0 and p.skipped
-    assert p.phrase_confidence == 0.0 and p.half_confidence == 0.0
+    assert p.confidence == 0.0
 
 
 def test_sections_offset_by_intro_bars():
@@ -177,13 +176,13 @@ def test_votes_fold_to_mod_4_and_phrases_take_the_stronger_position():
 
 
 def test_phrases_follow_the_other_position_when_it_has_more_votes():
-    placement = place_stretch(blocks({0 + 8, 16, 24, 20}))
+    placement = place_stretch(blocks({8, 16, 20, 24}))
     assert placement.half_offset == 0
     assert placement.offset == 0
 
 
 def test_confidence_is_the_margin_between_the_best_two_folded_positions():
-    # 4 equally strong changes on one position and 1 on another: (4 - 1) / 4
+    # a runner-up position with fewer votes lowers the confidence below 1
     placement = place_stretch(blocks({4, 12, 20, 28, 9}))
     assert placement.half_offset == 0
     assert 0.5 < placement.confidence < 1.0

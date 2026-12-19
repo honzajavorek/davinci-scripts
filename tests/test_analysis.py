@@ -6,9 +6,10 @@ from synth import fade, pad_silence, synth_noise, synth_song, write_wav
 
 from davinci_scripts.beats.analysis import analyze_file, build_analysis
 from davinci_scripts.beats.audio import SAMPLE_RATE
-from davinci_scripts.beats.bars import Bars
+from davinci_scripts.beats.bars import Bars, confident_bars
 from davinci_scripts.beats.detect import Detection
 from davinci_scripts.beats.phrases import Phrases
+from davinci_scripts.beats.sound import sounding_span, trim_detection
 
 
 def test_build_analysis_shape():
@@ -28,9 +29,8 @@ def test_build_analysis_shape():
     phrases = Phrases(
         phrases=np.array([0.0]),
         half_phrases=np.array([1.0]),
-        skipped=[(0.5, 1.0), (2.0, 4.0)],
-        phrase_confidence=0.75,
-        half_confidence=0.25,
+        skipped=[(0.5, 1.0)],
+        confidence=0.75,
     )
     analysis = build_analysis(4.0, detection, bars, phrases)
     assert analysis == {
@@ -54,7 +54,7 @@ def test_build_analysis_shape():
                 "level": "half-phrase",
                 "times": [1.0],
                 "skipped": [{"start": 0.5, "end": 1.0}, {"start": 2.0, "end": 4.0}],
-                "confidence": 0.25,
+                "confidence": 0.75,
             },
             {
                 "level": "phrase",
@@ -111,8 +111,7 @@ def test_build_analysis_without_meter_or_bars():
         phrases=np.array([]),
         half_phrases=np.array([]),
         skipped=[],
-        phrase_confidence=0.0,
-        half_confidence=0.0,
+        confidence=0.0,
     )
     analysis = build_analysis(3.0, detection, bars, phrases)
     assert analysis["meter"] is None
@@ -188,6 +187,19 @@ def test_analyze_song_with_fades_marks_no_beats_where_it_is_quiet(detector, tmp_
 
 def test_analyze_song_with_half_time_section_keeps_the_bar_grid(detector, tmp_path):
     song = synth_song(bars=40, section_bars=8, half_time_bars=range(8, 32))
+    # the fixture still reproduces the problem: without filling, bars are skipped there
+    detection = trim_detection(
+        detector(song.signal, SAMPLE_RATE), sounding_span(song.signal, SAMPLE_RATE)
+    )
+    raw = confident_bars(
+        detection.beats,
+        detection.downbeats,
+        detection.downbeat_activation,
+        detection.frame_rate,
+        inserted=np.zeros(len(detection.downbeats), bool),
+    )
+    half_time = (song.downbeats[8], song.downbeats[31])
+    assert any(a < half_time[1] and b > half_time[0] for a, b in raw.skipped)
     _, bars = _beats_and_bars(_analyze(song, tmp_path, detector))
     # the detector reports half the tempo there; yet every true bar start has a bar within 0.05 s, section included
     for downbeat in song.downbeats[:40]:

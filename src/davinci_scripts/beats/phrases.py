@@ -61,8 +61,7 @@ class Phrases:
     phrases: np.ndarray
     half_phrases: np.ndarray
     skipped: list[Span]
-    phrase_confidence: float
-    half_confidence: float
+    confidence: float
 
 
 def _stretches(confident: np.ndarray) -> list[tuple[int, int]]:
@@ -182,7 +181,7 @@ def find_phrases(bars: Bars, features: np.ndarray) -> Phrases:
     """Find 8-bar phrases and 4-bar half-phrases within stretches of confident bars"""
     if len(features) != len(bars.starts):
         raise ValueError("features and bars differ in length")
-    found = _Found([], [], [], list(bars.skipped))
+    found = _Found([], [], [], [])
     for i, j in _stretches(bars.confident):
         placement = place_stretch(features[i:j])
         times = bars.starts[i:j]
@@ -197,6 +196,5 @@ def find_phrases(bars: Bars, features: np.ndarray) -> Phrases:
         np.array(sorted(found.phrases)),
         np.array(sorted(found.halves)),
         _merge_spans(found.skipped),
-        confidence,
         confidence,
     )

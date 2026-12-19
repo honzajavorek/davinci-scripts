@@ -30,6 +30,9 @@ def build_analysis(
     duration: float, detection: Detection, bars: Bars, phrases: Phrases
 ) -> dict:
     """Assemble the analysis dict; pure, so it can be tested without audio"""
+    gaps = sorted(
+        [*bars.skipped, *phrases.skipped]
+    )  # no phrases where there are no bars
     return {
         "version": ANALYSIS_VERSION,
         "duration": float(duration),
@@ -37,15 +40,8 @@ def build_analysis(
         "levels": [
             _level("beat", detection.beats, [], 1.0),
             _level("bar", bars.starts[bars.confident], bars.skipped, bars.confidence),
-            _level(
-                "half-phrase",
-                phrases.half_phrases,
-                phrases.skipped,
-                phrases.half_confidence,
-            ),
-            _level(
-                "phrase", phrases.phrases, phrases.skipped, phrases.phrase_confidence
-            ),
+            _level("half-phrase", phrases.half_phrases, gaps, phrases.confidence),
+            _level("phrase", phrases.phrases, gaps, phrases.confidence),
         ],
     }
 
